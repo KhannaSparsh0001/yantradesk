@@ -1,4 +1,6 @@
 pub mod models;
+pub mod repo;
+pub mod seed;
 
 use sqlx::{sqlite::SqlitePoolOptions, SqlitePool};
 

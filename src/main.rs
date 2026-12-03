@@ -38,6 +38,10 @@ async fn main() {
         .await
         .expect("Failed to initialize database and run migrations");
 
+    db::seed::seed_if_empty(&db)
+        .await
+        .expect("Failed to seed initial data");
+
     let addr: SocketAddr = format!("{}:{}", config.host, config.port)
         .parse()
         .expect("Invalid HOST:PORT address");
@@ -68,10 +72,27 @@ async fn health_check(State(state): State<AppState>) -> Json<Value> {
         .fetch_one(&state.db)
         .await
         .is_ok();
+    let customers: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM customers")
+        .fetch_one(&state.db)
+        .await
+        .unwrap_or(0);
+    let assets: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM assets")
+        .fetch_one(&state.db)
+        .await
+        .unwrap_or(0);
+    let parts: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM parts_catalog")
+        .fetch_one(&state.db)
+        .await
+        .unwrap_or(0);
 
     Json(json!({
         "status": if db_ok { "ok" } else { "degraded" },
         "service": "bharatops-amc",
         "database": db_ok,
+        "seeded": {
+            "customers": customers,
+            "assets": assets,
+            "parts": parts,
+        }
     }))
 }
