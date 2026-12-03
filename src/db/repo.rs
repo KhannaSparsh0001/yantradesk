@@ -225,3 +225,140 @@ pub async fn list_recent_audit_feed(
     .await?;
     Ok(rows)
 }
+
+#[derive(Debug, Clone)]
+pub struct NewCustomer<'a> {
+    pub name: &'a str,
+    pub company_name: &'a str,
+    pub phone: &'a str,
+    pub preferred_language: &'a str,
+    pub site_address: &'a str,
+    pub credit_limit: f64,
+}
+
+pub async fn create_customer(
+    pool: &SqlitePool,
+    input: NewCustomer<'_>,
+) -> Result<Customer, AppError> {
+    let id = format!("cust-{}", &Uuid::new_v4().to_string()[..8]);
+    let now = Utc::now().to_rfc3339();
+
+    sqlx::query(
+        r#"
+        INSERT INTO customers (
+            id, name, company_name, phone, preferred_language,
+            site_address, credit_limit, outstanding_balance, created_at, updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0.0, ?, ?)
+        "#,
+    )
+    .bind(&id)
+    .bind(input.name)
+    .bind(input.company_name)
+    .bind(input.phone)
+    .bind(input.preferred_language)
+    .bind(input.site_address)
+    .bind(input.credit_limit)
+    .bind(&now)
+    .bind(&now)
+    .execute(pool)
+    .await?;
+
+    get_customer_by_id(pool, &id)
+        .await?
+        .ok_or_else(|| AppError::Internal("Created customer missing".into()))
+}
+
+#[derive(Debug, Clone)]
+pub struct UpdateCustomer<'a> {
+    pub name: Option<&'a str>,
+    pub company_name: Option<&'a str>,
+    pub phone: Option<&'a str>,
+    pub preferred_language: Option<&'a str>,
+    pub site_address: Option<&'a str>,
+    pub credit_limit: Option<f64>,
+}
+
+pub async fn update_customer(
+    pool: &SqlitePool,
+    id: &str,
+    patch: UpdateCustomer<'_>,
+) -> Result<Customer, AppError> {
+    let existing = get_customer_by_id(pool, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("Customer {id} not found")))?;
+
+    let now = Utc::now().to_rfc3339();
+    let name = patch.name.unwrap_or(&existing.name);
+    let company_name = patch.company_name.unwrap_or(&existing.company_name);
+    let phone = patch.phone.unwrap_or(&existing.phone);
+    let preferred_language = patch
+        .preferred_language
+        .unwrap_or(&existing.preferred_language);
+    let site_address = patch.site_address.unwrap_or(&existing.site_address);
+    let credit_limit = patch.credit_limit.unwrap_or(existing.credit_limit);
+
+    sqlx::query(
+        r#"
+        UPDATE customers
+        SET name = ?, company_name = ?, phone = ?, preferred_language = ?,
+            site_address = ?, credit_limit = ?, updated_at = ?
+        WHERE id = ?
+        "#,
+    )
+    .bind(name)
+    .bind(company_name)
+    .bind(phone)
+    .bind(preferred_language)
+    .bind(site_address)
+    .bind(credit_limit)
+    .bind(&now)
+    .bind(id)
+    .execute(pool)
+    .await?;
+
+    get_customer_by_id(pool, id)
+        .await?
+        .ok_or_else(|| AppError::Internal("Updated customer missing".into()))
+}
+
+#[derive(Debug, Clone)]
+pub struct NewAsset<'a> {
+    pub customer_id: &'a str,
+    pub serial_no: &'a str,
+    pub model_code: &'a str,
+    pub equipment_type: &'a str,
+    pub install_date: &'a str,
+    pub amc_contract_id: Option<&'a str>,
+}
+
+pub async fn create_asset(pool: &SqlitePool, input: NewAsset<'_>) -> Result<Asset, AppError> {
+    let id = format!("ast-{}", &Uuid::new_v4().to_string()[..8]);
+    let now = Utc::now().to_rfc3339();
+
+    sqlx::query(
+        r#"
+        INSERT INTO assets (
+            id, customer_id, serial_no, model_code, equipment_type,
+            install_date, amc_contract_id, created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        "#,
+    )
+    .bind(&id)
+    .bind(input.customer_id)
+    .bind(input.serial_no)
+    .bind(input.model_code)
+    .bind(input.equipment_type)
+    .bind(input.install_date)
+    .bind(input.amc_contract_id)
+    .bind(&now)
+    .execute(pool)
+    .await?;
+
+    let asset = sqlx::query_as::<_, Asset>("SELECT * FROM assets WHERE id = ?")
+        .bind(&id)
+        .fetch_one(pool)
+        .await?;
+    Ok(asset)
+}

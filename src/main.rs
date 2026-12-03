@@ -1,10 +1,16 @@
+mod api;
+mod auth;
 mod config;
 mod db;
 mod error;
 
 use std::{net::SocketAddr, sync::Arc};
 
-use axum::{extract::State, routing::get, Json, Router};
+use axum::{
+    extract::State,
+    routing::{get, post},
+    Json, Router,
+};
 use serde_json::{json, Value};
 use sqlx::SqlitePool;
 use tower_http::{cors::CorsLayer, trace::TraceLayer};
@@ -53,6 +59,16 @@ async fn main() {
 
     let app = Router::new()
         .route("/health", get(health_check))
+        .route("/auth/login", post(auth::login))
+        .route(
+            "/customers",
+            get(api::customers::list_customers).post(api::customers::create_customer),
+        )
+        .route(
+            "/customers/{id}",
+            get(api::customers::get_customer).patch(api::customers::update_customer),
+        )
+        .route("/customers/{id}/assets", post(api::customers::create_asset))
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
         .with_state(state);
