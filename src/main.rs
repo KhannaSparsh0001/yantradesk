@@ -1,0 +1,77 @@
+mod config;
+mod db;
+mod error;
+
+use std::{net::SocketAddr, sync::Arc};
+
+use axum::{extract::State, routing::get, Json, Router};
+use serde_json::{json, Value};
+use sqlx::SqlitePool;
+use tower_http::{cors::CorsLayer, trace::TraceLayer};
+use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+
+use crate::config::AppConfig;
+
+#[derive(Clone)]
+pub struct AppState {
+    pub config: Arc<AppConfig>,
+    pub db: SqlitePool,
+}
+
+#[tokio::main]
+async fn main() {
+    let config = AppConfig::from_env().expect("Failed to load configuration");
+
+    tracing_subscriber::registry()
+        .with(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "bharatops_amc=debug,tower_http=debug".into()),
+        )
+        .with(tracing_subscriber::fmt::layer())
+        .init();
+
+    tokio::fs::create_dir_all(&config.media_storage_dir)
+        .await
+        .expect("Failed to create media storage directory");
+
+    let db = db::init_pool(&config.database_url)
+        .await
+        .expect("Failed to initialize database and run migrations");
+
+    let addr: SocketAddr = format!("{}:{}", config.host, config.port)
+        .parse()
+        .expect("Invalid HOST:PORT address");
+
+    let state = AppState {
+        config: Arc::new(config),
+        db,
+    };
+
+    let app = Router::new()
+        .route("/health", get(health_check))
+        .layer(CorsLayer::permissive())
+        .layer(TraceLayer::new_for_http())
+        .with_state(state);
+
+    tracing::info!("BharatOps AMC server listening on http://{}", addr);
+
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .expect("Failed to bind TCP listener");
+    axum::serve(listener, app)
+        .await
+        .expect("Server exited with error");
+}
+
+async fn health_check(State(state): State<AppState>) -> Json<Value> {
+    let db_ok = sqlx::query_scalar::<_, i64>("SELECT 1")
+        .fetch_one(&state.db)
+        .await
+        .is_ok();
+
+    Json(json!({
+        "status": if db_ok { "ok" } else { "degraded" },
+        "service": "bharatops-amc",
+        "database": db_ok,
+    }))
+}
