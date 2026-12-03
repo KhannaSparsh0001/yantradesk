@@ -25,7 +25,7 @@ async fn main() {
     tracing_subscriber::registry()
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "bharatops_amc=debug,tower_http=debug".into()),
+                .unwrap_or_else(|_| "yantradesk=debug,tower_http=debug".into()),
         )
         .with(tracing_subscriber::fmt::layer())
         .init();
@@ -57,7 +57,7 @@ async fn main() {
         .layer(TraceLayer::new_for_http())
         .with_state(state);
 
-    tracing::info!("BharatOps AMC server listening on http://{}", addr);
+    tracing::info!("YantraDesk server listening on http://{}", addr);
 
     let listener = tokio::net::TcpListener::bind(addr)
         .await
@@ -87,7 +87,7 @@ async fn health_check(State(state): State<AppState>) -> Json<Value> {
 
     Json(json!({
         "status": if db_ok { "ok" } else { "degraded" },
-        "service": "bharatops-amc",
+        "service": "yantradesk",
         "database": db_ok,
         "seeded": {
             "customers": customers,

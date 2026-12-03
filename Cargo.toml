@@ -1,5 +1,5 @@
 [package]
-name = "bharatops-amc"
+name = "yantradesk"
 version = "0.1.0"
 edition = "2021"
 description = "Autonomous B2B Field Service, AMC Contract Intelligence & 3-Way Vendor QC Agent"

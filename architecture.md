@@ -1,4 +1,4 @@
-# System Architecture: BharatOps AMC
+# System Architecture: YantraDesk
 
 **Stack:** Rust (`axum` + `tokio` + `sqlx`) · SQLite / PostgreSQL · Superlinked Intelligence Engine (SIE) · Meta WhatsApp Cloud API · Next.js + Tailwind CSS
 
@@ -49,7 +49,7 @@ flowchart LR
 ## 3. Rust Project & Module Structure
 
 ```text
-bharatops-amc/
+yantradesk/
 ├── Cargo.toml
 ├── .env.example
 ├── migrations/                  # sqlx SQL migrations (14 tables)

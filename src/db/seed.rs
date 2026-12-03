@@ -1,9 +1,10 @@
 use argon2::{
-    password_hash::{rand_core::OsRng, PasswordHasher, SaltString},
+    password_hash::{PasswordHasher, SaltString},
     Argon2,
 };
 use chrono::{Duration, Utc};
 use sqlx::SqlitePool;
+use uuid::Uuid;
 
 pub async fn seed_if_empty(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     let existing: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM customers")
@@ -15,7 +16,8 @@ pub async fn seed_if_empty(pool: &SqlitePool) -> Result<(), sqlx::Error> {
 
     let now = Utc::now();
     let now_str = now.to_rfc3339();
-    let salt = SaltString::generate(&mut OsRng);
+    let salt = SaltString::encode_b64(Uuid::new_v4().as_bytes())
+        .expect("Failed to encode Argon2 salt");
     let password_hash = Argon2::default()
         .hash_password(b"admin123", &salt)
         .expect("Failed to hash default supervisor password")
@@ -28,7 +30,7 @@ pub async fn seed_if_empty(pool: &SqlitePool) -> Result<(), sqlx::Error> {
         "INSERT INTO supervisors (id, email, name, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)",
     )
     .bind("sup-001")
-    .bind("admin@bharatops.in")
+    .bind("admin@yantradesk.in")
     .bind("Vikram Deshmukh (Ops Supervisor)")
     .bind(&password_hash)
     .bind("ADMIN")
@@ -298,7 +300,7 @@ pub async fn seed_if_empty(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     }
 
     tx.commit().await?;
-    tracing::info!("Seeded initial BharatOps AMC dataset successfully");
+    tracing::info!("Seeded initial YantraDesk dataset successfully");
     Ok(())
 }
 

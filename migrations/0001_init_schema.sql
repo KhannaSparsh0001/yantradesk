@@ -1,4 +1,4 @@
--- BharatOps AMC: Initial 15-Table Schema (SQLite)
+-- YantraDesk: Initial 15-Table Schema (SQLite)
 PRAGMA foreign_keys = ON;
 
 -- 1. Supervisors / Admin Console Users

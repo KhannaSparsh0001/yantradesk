@@ -30,7 +30,7 @@ impl AppConfig {
                 .parse()
                 .map_err(|_| "PORT must be a valid u16".to_string())?,
             database_url: env::var("DATABASE_URL")
-                .unwrap_or_else(|_| "sqlite://bharatops.db?mode=rwc".to_string()),
+                .unwrap_or_else(|_| "sqlite://yantradesk.db?mode=rwc".to_string()),
             jwt_secret: env::var("JWT_SECRET")
                 .unwrap_or_else(|_| "dev-insecure-secret-change-in-prod".to_string()),
             jwt_expiry_hours: env::var("JWT_EXPIRY_HOURS")
@@ -46,7 +46,7 @@ impl AppConfig {
             llm_api_key: env::var("LLM_API_KEY").unwrap_or_default(),
             llm_model: env::var("LLM_MODEL").unwrap_or_else(|_| "gemini-2.5-flash".to_string()),
             whatsapp_verify_token: env::var("WHATSAPP_VERIFY_TOKEN")
-                .unwrap_or_else(|_| "bharatops-verify-token".to_string()),
+                .unwrap_or_else(|_| "yantradesk-verify-token".to_string()),
             whatsapp_app_secret: env::var("WHATSAPP_APP_SECRET").unwrap_or_default(),
             whatsapp_access_token: env::var("WHATSAPP_ACCESS_TOKEN").unwrap_or_default(),
             whatsapp_phone_number_id: env::var("WHATSAPP_PHONE_NUMBER_ID").unwrap_or_default(),

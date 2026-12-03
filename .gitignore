@@ -4,7 +4,7 @@ Infer-a-Thon_ Problem Statements.pdf
 plan.md
 target/
 .env
-bharatops.db*
+yantradesk.db*
 storage/
 web/node_modules/
 web/.next/
