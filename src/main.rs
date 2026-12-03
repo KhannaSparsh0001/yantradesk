@@ -3,6 +3,7 @@ mod auth;
 mod config;
 mod db;
 mod error;
+mod rules;
 
 use std::{net::SocketAddr, sync::Arc};
 
