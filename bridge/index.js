@@ -1,0 +1,155 @@
+import http from "node:http";
+import makeWASocket, {
+  DisconnectReason,
+  downloadMediaMessage,
+  useMultiFileAuthState,
+} from "@whiskeysockets/baileys";
+import pino from "pino";
+import qrcode from "qrcode-terminal";
+
+const RUST_INBOUND_URL =
+  process.env.RUST_INBOUND_URL || "http://127.0.0.1:8080/whatsapp/inbound";
+const BRIDGE_PORT = Number(process.env.BRIDGE_PORT || 3001);
+const BRIDGE_SECRET = process.env.WHATSAPP_BRIDGE_SECRET || "";
+
+let sock = null;
+
+async function startBridge() {
+  const { state, saveCreds } = await useMultiFileAuthState("./auth_info");
+
+  sock = makeWASocket({
+    auth: state,
+    logger: pino({ level: "warn" }),
+    printQRInTerminal: false,
+  });
+
+  sock.ev.on("creds.update", saveCreds);
+
+  sock.ev.on("connection.update", (update) => {
+    const { connection, lastDisconnect, qr } = update;
+    if (qr) {
+      console.log("\nScan this QR code with WhatsApp (Linked Devices):");
+      qrcode.generate(qr, { small: true });
+    }
+    if (connection === "open") {
+      console.log("Baileys WhatsApp bridge connected!");
+    } else if (connection === "close") {
+      const statusCode = lastDisconnect?.error?.output?.statusCode;
+      const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
+      console.warn("WhatsApp connection closed. Reconnect:", shouldReconnect);
+      if (shouldReconnect) {
+        setTimeout(startBridge, 3000);
+      }
+    }
+  });
+
+  sock.ev.on("messages.upsert", async ({ messages, type }) => {
+    if (type !== "notify") return;
+
+    for (const msg of messages) {
+      try {
+        if (!msg.message || msg.key.fromMe) continue;
+        const jid = msg.key.remoteJid || "";
+        if (!jid || jid.endsWith("@g.us") || jid === "status@broadcast") continue;
+
+        const senderPhone = `+${jid.split("@")[0].replace(/\D/g, "")}`;
+        const wamid = msg.key.id || `baileys-${Date.now()}`;
+        const content = msg.message;
+
+        const text =
+          content.conversation ||
+          content.extendedTextMessage?.text ||
+          content.imageMessage?.caption ||
+          content.documentMessage?.caption ||
+          "";
+
+        let mediaType = "text";
+        let fileBuffer = null;
+        let fileName = "media.bin";
+        let mimeType = "application/octet-stream";
+
+        if (content.audioMessage) {
+          mediaType = "audio";
+          fileName = "voice.ogg";
+          mimeType = content.audioMessage.mimetype || "audio/ogg";
+          fileBuffer = await downloadMediaMessage(msg, "buffer", {});
+        } else if (content.imageMessage) {
+          mediaType = "image";
+          fileName = "photo.jpg";
+          mimeType = content.imageMessage.mimetype || "image/jpeg";
+          fileBuffer = await downloadMediaMessage(msg, "buffer", {});
+        } else if (content.documentMessage) {
+          mediaType = "document";
+          fileName = content.documentMessage.fileName || "document.pdf";
+          mimeType = content.documentMessage.mimetype || "application/pdf";
+          fileBuffer = await downloadMediaMessage(msg, "buffer", {});
+        }
+
+        const form = new FormData();
+        form.append("sender_phone", senderPhone);
+        form.append("wamid", wamid);
+        form.append("media_type", mediaType);
+        if (text) form.append("text", text);
+        if (fileBuffer) {
+          const blob = new Blob([fileBuffer], { type: mimeType });
+          form.append("file", blob, fileName);
+        }
+
+        const resp = await fetch(RUST_INBOUND_URL, {
+          method: "POST",
+          body: form,
+        });
+        console.log(
+          `Forwarded ${mediaType} from ${senderPhone} (${wamid}) -> Rust HTTP ${resp.status}`
+        );
+      } catch (err) {
+        console.error("Failed to process inbound Baileys message:", err);
+      }
+    }
+  });
+}
+
+function startSendServer() {
+  const server = http.createServer(async (req, res) => {
+    if (req.method !== "POST" || req.url !== "/send") {
+      res.writeHead(404);
+      res.end("Not found");
+      return;
+    }
+
+    if (BRIDGE_SECRET && req.headers["x-bridge-secret"] !== BRIDGE_SECRET) {
+      res.writeHead(401);
+      res.end("Unauthorized");
+      return;
+    }
+
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+
+    try {
+      const { to, text } = JSON.parse(raw);
+      if (!sock) {
+        res.writeHead(503);
+        res.end("WhatsApp socket not ready");
+        return;
+      }
+      const digits = String(to).replace(/\D/g, "");
+      const jid = `${digits}@s.whatsapp.net`;
+      await sock.sendMessage(jid, { text: String(text) });
+      console.log(`Sent WhatsApp reply to ${jid}`);
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true, jid }));
+    } catch (err) {
+      console.error("Failed to send WhatsApp message:", err);
+      res.writeHead(500);
+      res.end(String(err));
+    }
+  });
+
+  server.listen(BRIDGE_PORT, "127.0.0.1", () => {
+    console.log(`Baileys outbound listener on http://127.0.0.1:${BRIDGE_PORT}/send`);
+  });
+}
+
+startSendServer();
+startBridge();

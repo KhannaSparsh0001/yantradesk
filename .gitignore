@@ -8,6 +8,8 @@ yantradesk.db*
 storage/
 web/node_modules/
 web/.next/
+bridge/node_modules/
+bridge/auth_info/
 sie.md
 sie-model.md
 
