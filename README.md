@@ -26,7 +26,7 @@
 
 * **Backend:** Rust (`axum`, `tokio`, `sqlx` + SQLite, `reqwest`, `serde`, `argon2`, `jsonwebtoken`, `hmac` + `sha2`)
 * **AI & Intelligence:** Superlinked Intelligence Engine (**SIE Serverless** — Audio Transcription, Image Understanding, Doc-to-Markdown, Structured Extraction, Embeddings & Reranking, Classification/Decision, Translation, Guard) + Frontier LLM (Gemini) for multi-clause reasoning
-* **Messaging:** Live **Meta WhatsApp Cloud API** (webhooks, binary media download, interactive buttons)
+* **Messaging:** Live WhatsApp via **Baileys WebSocket QR Bridge** (zero Meta account required) + full **Meta WhatsApp Cloud API** webhook support (`GET/POST /webhooks/whatsapp`)
 * **Admin / Supervisor Console:** Next.js + TypeScript + Tailwind CSS (Pending Approvals, Customer/Asset CRUD, 3-Way QC Disputes, Live Agent Audit Telemetry)
 
 ---
@@ -37,26 +37,44 @@
 
    ```powershell
    Copy-Item .env.example .env
-   # Fill in SIE_API_KEY, LLM_API_KEY, and WHATSAPP_* tokens in .env
+   # Fill in SIE_API_KEY and LLM_API_KEY (Gemini) in .env
    ```
 
-2. **Run tests:**
+2. **Run unit tests:**
 
    ```powershell
    cargo test
    ```
 
-3. **Start the Rust backend:**
+3. **Terminal 1 — Start the Rust backend:**
 
    ```powershell
    cargo run
    ```
 
-   The server runs SQLite migrations (`migrations/0001_init_schema.sql`), seeds realistic B2B commercial HVAC/DG Set data (`admin@yantradesk.in` / `admin123`), and listens on `http://0.0.0.0:8080`.
-4. **Health check:**
+   Runs SQLite migrations (`migrations/0001_init_schema.sql`), seeds realistic B2B commercial HVAC/DG Set data (`admin@yantradesk.in` / `admin123`), and listens on `http://0.0.0.0:8080`.
+4. **Terminal 2 — Start the Next.js Admin Console:**
 
    ```powershell
-   Invoke-RestMethod -Uri "http://127.0.0.1:8080/health"
+   cd web
+   npm install
+   npm run dev
+   ```
+
+   Open `http://localhost:3000` and sign in with `admin@yantradesk.in` / `admin123`.
+5. **Terminal 3 — Start the Baileys WhatsApp Bridge:**
+
+   ```powershell
+   cd bridge
+   npm install
+   npm start
+   ```
+
+   Scan the QR code in the terminal with WhatsApp (**Linked Devices → Link a Device**).
+6. **Run the 5-Case End-to-End Verification Script:**
+
+   ```powershell
+   .\scripts\verify_5_cases.ps1
    ```
 
 ---
