@@ -4,8 +4,8 @@ use uuid::Uuid;
 
 use crate::{
     db::models::{
-        AmcClause, AmcContract, Asset, AuditLog, Customer, PartCatalogItem, ServiceHistory,
-        ServiceTicket, Supervisor, Technician, VendorRateCard,
+        AmcClause, AmcContract, Asset, AuditLog, Customer, EquipmentManual, PartCatalogItem,
+        ServiceHistory, ServiceTicket, Supervisor, Technician, VendorRateCard,
     },
     error::AppError,
 };
@@ -361,4 +361,81 @@ pub async fn create_asset(pool: &SqlitePool, input: NewAsset<'_>) -> Result<Asse
         .fetch_one(pool)
         .await?;
     Ok(asset)
+}
+
+pub async fn list_amc_contracts(pool: &SqlitePool) -> Result<Vec<AmcContract>, AppError> {
+    let rows =
+        sqlx::query_as::<_, AmcContract>("SELECT * FROM amc_contracts ORDER BY created_at DESC")
+            .fetch_all(pool)
+            .await?;
+    Ok(rows)
+}
+
+pub async fn insert_amc_clause(
+    pool: &SqlitePool,
+    amc_contract_id: &str,
+    clause_type: &str,
+    description: &str,
+    embedding_json: Option<&str>,
+) -> Result<AmcClause, AppError> {
+    let id = format!("cl-{}", &Uuid::new_v4().to_string()[..8]);
+    sqlx::query(
+        "INSERT INTO amc_clauses (id, amc_contract_id, clause_type, description, embedding_json) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(amc_contract_id)
+    .bind(clause_type)
+    .bind(description)
+    .bind(embedding_json)
+    .execute(pool)
+    .await?;
+
+    Ok(AmcClause {
+        id,
+        amc_contract_id: amc_contract_id.to_string(),
+        clause_type: clause_type.to_string(),
+        description: description.to_string(),
+        embedding_json: embedding_json.map(|s| s.to_string()),
+    })
+}
+
+pub async fn insert_equipment_manual(
+    pool: &SqlitePool,
+    model_code: &str,
+    section_title: &str,
+    content_md: &str,
+    embedding_json: Option<&str>,
+) -> Result<EquipmentManual, AppError> {
+    let id = format!("man-{}", &Uuid::new_v4().to_string()[..8]);
+    sqlx::query(
+        "INSERT INTO equipment_manuals (id, model_code, section_title, content_md, embedding_json) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(model_code)
+    .bind(section_title)
+    .bind(content_md)
+    .bind(embedding_json)
+    .execute(pool)
+    .await?;
+
+    Ok(EquipmentManual {
+        id,
+        model_code: model_code.to_string(),
+        section_title: section_title.to_string(),
+        content_md: content_md.to_string(),
+        embedding_json: embedding_json.map(|s| s.to_string()),
+    })
+}
+
+pub async fn list_manuals_by_model(
+    pool: &SqlitePool,
+    model_code: &str,
+) -> Result<Vec<EquipmentManual>, AppError> {
+    let rows = sqlx::query_as::<_, EquipmentManual>(
+        "SELECT * FROM equipment_manuals WHERE model_code = ?",
+    )
+    .bind(model_code)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
 }

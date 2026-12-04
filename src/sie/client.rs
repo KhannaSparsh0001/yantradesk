@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use reqwest::{header::HeaderMap, multipart, Client, Method, StatusCode};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
@@ -10,7 +11,7 @@ use crate::{
     sie::types::{
         ChatCompletionRequest, ChatCompletionResponse, ChatMessage, EncodeParams, EncodeRequest,
         EncodeResponse, ExtractParams, ExtractRequest, ExtractResponse, GuardVerdict, ScoreEntry,
-        ScoreRequest, ScoreResponse, SieCallMeta, SieItem, TranscriptionResponse,
+        ScoreRequest, ScoreResponse, SieCallMeta, SieDocumentInput, SieItem, TranscriptionResponse,
     },
 };
 
@@ -246,6 +247,43 @@ impl SieClient {
             raw_output,
             meta,
         })
+    }
+
+    /// Converts PDF/document bytes into Markdown/text via SIE `docling`.
+    pub async fn doc_to_markdown(
+        &self,
+        doc_bytes: &[u8],
+        format: &str,
+    ) -> Result<(String, SieCallMeta), AppError> {
+        let b64 = BASE64.encode(doc_bytes);
+        let item = SieItem {
+            id: Some("doc-0".into()),
+            document: Some(SieDocumentInput {
+                data: b64,
+                format: format.to_string(),
+            }),
+            ..Default::default()
+        };
+
+        let (resp, meta) = self
+            .extract("docling", vec![item], None, None, None)
+            .await?;
+
+        let md = resp
+            .items
+            .into_iter()
+            .next()
+            .and_then(|i| i.data)
+            .map(|v| {
+                v.get("markdown")
+                    .or_else(|| v.get("text"))
+                    .and_then(|s| s.as_str())
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| v.to_string())
+            })
+            .unwrap_or_default();
+
+        Ok((md, meta))
     }
 
     async fn send_json_with_retry<B, R>(

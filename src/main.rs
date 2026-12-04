@@ -78,7 +78,12 @@ async fn main() {
             "/customers/{id}",
             get(api::customers::get_customer).patch(api::customers::update_customer),
         )
-        .route("/customers/{id}/assets", post(api::customers::create_asset))
+        .route(
+            "/customers/{id}/assets",
+            post(api::customers::create_asset),
+        )
+        .route("/contracts", get(api::contracts::list_contracts))
+        .route("/contracts/ingest", post(api::contracts::ingest_document))
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
         .with_state(state);
