@@ -7,6 +7,7 @@ mod llm;
 mod orchestrator;
 mod rules;
 mod sie;
+mod whatsapp;
 
 use std::{net::SocketAddr, sync::Arc};
 
@@ -95,6 +96,14 @@ async fn main() {
         .route("/technicians", get(api::audit::list_technicians))
         .route("/parts", get(api::audit::list_parts))
         .route("/purchase-orders", get(api::audit::list_purchase_orders))
+        .route(
+            "/whatsapp/inbound",
+            post(whatsapp::inbound::handle_bridge_inbound),
+        )
+        .route(
+            "/webhooks/whatsapp",
+            get(whatsapp::inbound::verify_meta_webhook).post(whatsapp::inbound::handle_meta_webhook),
+        )
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
         .with_state(state);

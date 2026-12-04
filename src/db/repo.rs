@@ -712,6 +712,14 @@ pub async fn invoice_exists(pool: &SqlitePool, invoice_no: &str) -> Result<bool,
     Ok(count > 0)
 }
 
+pub async fn wamid_exists(pool: &SqlitePool, wamid: &str) -> Result<bool, AppError> {
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM whatsapp_messages WHERE wamid = ?")
+        .bind(wamid)
+        .fetch_one(pool)
+        .await?;
+    Ok(count > 0)
+}
+
 pub async fn insert_whatsapp_message(
     pool: &SqlitePool,
     wamid: &str,

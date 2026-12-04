@@ -94,6 +94,8 @@ pub async fn dispatch_guarded_reply(
         ));
     }
 
+    crate::whatsapp::sender::deliver_outbound(&state.config, recipient_phone, &translated).await;
+
     Ok(translated)
 }
 
