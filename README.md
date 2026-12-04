@@ -31,6 +31,14 @@
 
 ---
 
+## Why Rust (Instead of Python/Node, Despite Python/TS-Only SIE SDKs)
+
+1. **Compile-Time Financial & State-Machine Safety:** YantraDesk handles real money—AMC voiding, cost splitting, supplier POs, and 3-way invoice holds. Modeling `TicketStatus`, `WarrantyDecision`, and `QcStatus` as strict Rust `enum`s with `sqlx` SQLite persistence prevents runtime type drift or accidental bypasses of the `AWAITING_APPROVAL` and `SIE Guard` gates.
+2. **Native Typed SIE HTTP Client (`src/sie/client.rs`):** Because SIE's official SDKs wrap its HTTP API, we implemented a direct `reqwest` client in Rust that explicitly handles `Accept: application/json` negotiation (overriding SIE's default `msgpack`), `%2F` model-ID encoding, `X-Trace-ID` telemetry logging, and `X-SIE-Error-Code` / `Retry-After` cold-start retries (`503 PROVISIONING` vs. terminal `402`/`502`).
+3. **High-Concurrency Async Gateway:** `axum` + `tokio` verifies webhooks, deduplicates `wamid`s, hashes binary media (`SHA-256`), and spawns background orchestrator pipelines in sub-millisecond overhead—isolating Node.js strictly to the Baileys WhatsApp WebSocket bridge (`bridge/`).
+
+---
+
 ## Quickstart (Local Development)
 
 1. **Configure environment:**
@@ -76,6 +84,28 @@
    ```powershell
    .\scripts\verify_5_cases.ps1
    ```
+
+---
+
+## 5-Case End-to-End Demo Coverage
+
+| Case | Scenario | What YantraDesk Proves |
+| :--- | :--- | :--- |
+| **1. Happy Path + Fuzzy Match** | `CH-9082` chiller breakdown (`hi`) | SIE audio/vision + `Qwen3-Reranker-0.6B` matches *"overload relay jal gaya"* → `SKU-RLY-440`, verifies PM, dispatches tech, sends Guarded Hindi reply. |
+| **2. Ambiguity Gate (No Guessing)** | Customer with 3 DG sets (`mr`) | Refuses to guess which unit failed; sets `NEEDS_CLARIFICATION` and asks in Marathi for clear serial/asset tag. |
+| **3. PM-Overdue Rule Hold + HITL** | `CH-4410` with 42-day overdue PM | Flags `VOID_PM_SKIPPED`, computes customer cost split, holds in `AWAITING_APPROVAL` until Supervisor approves in Admin Console. |
+| **4. 30-Day Repeat-Fault Forensics** | `CH-9082` capacitor fails after 14 days | Detects prior breakdown in `service_history`, flags `REPEAT_FAULT_CALLBACK`, blocks double-billing (`customer_share: ₹0`). |
+| **5. 3-Way QC & Vendor Fraud Hold** | Tech uses 1 relay; Vendor bills 2 @ ₹4,200 | Reconciles `Approved vs. Tech Consumed vs. Vendor Invoice` (contracted ₹3,100) → catches **₹5,300 discrepancy**, sets `BILL_DISPUTED`, sends Guarded dispute notice. |
+
+---
+
+## Repository Structure
+
+* `src/` — Rust `axum` backend (`auth/`, `api/`, `db/`, `orchestrator/`, `rules/`, `sie/`, `llm/`, `whatsapp/`)
+* `migrations/` — SQLite `sqlx` schema (15 relational tables + audit ledger)
+* `web/` — Next.js + Tailwind Supervisor & Admin Operations Console
+* `bridge/` — Zero-account Baileys WhatsApp WebSocket QR bridge
+* `scripts/verify_5_cases.ps1` — Automated 5-case verification runner
 
 ---
 
