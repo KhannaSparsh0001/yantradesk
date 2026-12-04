@@ -5,7 +5,8 @@ use uuid::Uuid;
 use crate::{
     db::models::{
         AmcClause, AmcContract, Asset, AuditLog, Customer, EquipmentManual, PartCatalogItem,
-        ServiceHistory, ServiceTicket, Supervisor, Technician, VendorRateCard,
+        PurchaseOrder, QcReconciliation, ServiceHistory, ServiceTicket, Supervisor, Technician,
+        VendorRateCard, WhatsAppMessage,
     },
     error::AppError,
 };
@@ -435,6 +436,339 @@ pub async fn list_manuals_by_model(
         "SELECT * FROM equipment_manuals WHERE model_code = ?",
     )
     .bind(model_code)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+pub async fn find_vendor_by_phone(
+    pool: &SqlitePool,
+    phone: &str,
+) -> Result<Option<VendorRateCard>, AppError> {
+    let row = sqlx::query_as::<_, VendorRateCard>(
+        "SELECT * FROM vendor_rate_cards WHERE vendor_phone = ? LIMIT 1",
+    )
+    .bind(phone)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row)
+}
+
+pub async fn create_service_ticket(
+    pool: &SqlitePool,
+    customer_id: &str,
+    asset_id: Option<&str>,
+    status: &str,
+    severity: &str,
+    warranty_decision: Option<&str>,
+    fault_summary: Option<&str>,
+    approved_parts_json: &str,
+    cost_split_json: &str,
+    assigned_tech_id: Option<&str>,
+) -> Result<ServiceTicket, AppError> {
+    let id = format!("tkt-{}", &Uuid::new_v4().to_string()[..8]);
+    let now = Utc::now().to_rfc3339();
+
+    sqlx::query(
+        r#"
+        INSERT INTO service_tickets (
+            id, customer_id, asset_id, status, severity, warranty_decision,
+            fault_summary, approved_parts_json, cost_split_json,
+            assigned_tech_id, created_at, updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        "#,
+    )
+    .bind(&id)
+    .bind(customer_id)
+    .bind(asset_id)
+    .bind(status)
+    .bind(severity)
+    .bind(warranty_decision)
+    .bind(fault_summary)
+    .bind(approved_parts_json)
+    .bind(cost_split_json)
+    .bind(assigned_tech_id)
+    .bind(&now)
+    .bind(&now)
+    .execute(pool)
+    .await?;
+
+    get_ticket_by_id(pool, &id)
+        .await?
+        .ok_or_else(|| AppError::Internal("Created ticket missing".into()))
+}
+
+pub async fn get_ticket_by_id(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<Option<ServiceTicket>, AppError> {
+    let row = sqlx::query_as::<_, ServiceTicket>("SELECT * FROM service_tickets WHERE id = ?")
+        .bind(id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(row)
+}
+
+pub async fn update_ticket_approval(
+    pool: &SqlitePool,
+    ticket_id: &str,
+    new_status: &str,
+    supervisor_id: &str,
+) -> Result<ServiceTicket, AppError> {
+    let now = Utc::now().to_rfc3339();
+    sqlx::query(
+        "UPDATE service_tickets SET status = ?, human_approval_id = ?, updated_at = ? WHERE id = ?",
+    )
+    .bind(new_status)
+    .bind(supervisor_id)
+    .bind(&now)
+    .bind(ticket_id)
+    .execute(pool)
+    .await?;
+
+    get_ticket_by_id(pool, ticket_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("Ticket {ticket_id} not found")))
+}
+
+pub async fn update_ticket_status(
+    pool: &SqlitePool,
+    ticket_id: &str,
+    new_status: &str,
+) -> Result<(), AppError> {
+    let now = Utc::now().to_rfc3339();
+    sqlx::query("UPDATE service_tickets SET status = ?, updated_at = ? WHERE id = ?")
+        .bind(new_status)
+        .bind(&now)
+        .bind(ticket_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+pub async fn find_latest_ticket_for_tech(
+    pool: &SqlitePool,
+    tech_id: &str,
+) -> Result<Option<ServiceTicket>, AppError> {
+    let row = sqlx::query_as::<_, ServiceTicket>(
+        "SELECT * FROM service_tickets WHERE assigned_tech_id = ? AND status IN ('DISPATCHED', 'QC_PENDING') ORDER BY updated_at DESC LIMIT 1",
+    )
+    .bind(tech_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row)
+}
+
+pub async fn find_latest_ticket_awaiting_vendor_qc(
+    pool: &SqlitePool,
+) -> Result<Option<ServiceTicket>, AppError> {
+    let row = sqlx::query_as::<_, ServiceTicket>(
+        "SELECT * FROM service_tickets WHERE status IN ('QC_PENDING', 'DISPATCHED') ORDER BY updated_at DESC LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(row)
+}
+
+pub async fn create_purchase_order(
+    pool: &SqlitePool,
+    ticket_id: &str,
+    vendor_id: &str,
+    items_json: &str,
+    total_amount: f64,
+    status: &str,
+) -> Result<PurchaseOrder, AppError> {
+    let id = format!("po-{}", &Uuid::new_v4().to_string()[..8]);
+    let now = Utc::now().to_rfc3339();
+    sqlx::query(
+        "INSERT INTO purchase_orders (id, ticket_id, vendor_id, items_json, total_amount, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(ticket_id)
+    .bind(vendor_id)
+    .bind(items_json)
+    .bind(total_amount)
+    .bind(status)
+    .bind(&now)
+    .execute(pool)
+    .await?;
+
+    let po = sqlx::query_as::<_, PurchaseOrder>("SELECT * FROM purchase_orders WHERE id = ?")
+        .bind(&id)
+        .fetch_one(pool)
+        .await?;
+    Ok(po)
+}
+
+pub async fn list_purchase_orders(pool: &SqlitePool) -> Result<Vec<PurchaseOrder>, AppError> {
+    let rows = sqlx::query_as::<_, PurchaseOrder>(
+        "SELECT * FROM purchase_orders ORDER BY created_at DESC",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+pub async fn get_qc_by_ticket(
+    pool: &SqlitePool,
+    ticket_id: &str,
+) -> Result<Option<QcReconciliation>, AppError> {
+    let row = sqlx::query_as::<_, QcReconciliation>(
+        "SELECT * FROM qc_reconciliations WHERE ticket_id = ? LIMIT 1",
+    )
+    .bind(ticket_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row)
+}
+
+pub async fn upsert_qc_reconciliation(
+    pool: &SqlitePool,
+    ticket_id: &str,
+    tech_consumed_parts_json: &str,
+    old_part_photo_path: Option<&str>,
+    vendor_invoice_no: Option<&str>,
+    vendor_billed_parts_json: &str,
+    qc_status: &str,
+    discrepancy_amount: f64,
+    payment_hold_reason: Option<&str>,
+) -> Result<QcReconciliation, AppError> {
+    let now = Utc::now().to_rfc3339();
+    if let Some(existing) = get_qc_by_ticket(pool, ticket_id).await? {
+        sqlx::query(
+            r#"
+            UPDATE qc_reconciliations
+            SET tech_consumed_parts_json = ?, old_part_photo_path = COALESCE(?, old_part_photo_path),
+                vendor_invoice_no = COALESCE(?, vendor_invoice_no),
+                vendor_billed_parts_json = ?, qc_status = ?, discrepancy_amount = ?,
+                payment_hold_reason = ?, updated_at = ?
+            WHERE id = ?
+            "#,
+        )
+        .bind(tech_consumed_parts_json)
+        .bind(old_part_photo_path)
+        .bind(vendor_invoice_no)
+        .bind(vendor_billed_parts_json)
+        .bind(qc_status)
+        .bind(discrepancy_amount)
+        .bind(payment_hold_reason)
+        .bind(&now)
+        .bind(&existing.id)
+        .execute(pool)
+        .await?;
+
+        return get_qc_by_ticket(pool, ticket_id)
+            .await?
+            .ok_or_else(|| AppError::Internal("Updated QC missing".into()));
+    }
+
+    let id = format!("qc-{}", &Uuid::new_v4().to_string()[..8]);
+    sqlx::query(
+        r#"
+        INSERT INTO qc_reconciliations (
+            id, ticket_id, tech_consumed_parts_json, old_part_photo_path,
+            vendor_invoice_no, vendor_billed_parts_json, qc_status,
+            discrepancy_amount, payment_hold_reason, created_at, updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        "#,
+    )
+    .bind(&id)
+    .bind(ticket_id)
+    .bind(tech_consumed_parts_json)
+    .bind(old_part_photo_path)
+    .bind(vendor_invoice_no)
+    .bind(vendor_billed_parts_json)
+    .bind(qc_status)
+    .bind(discrepancy_amount)
+    .bind(payment_hold_reason)
+    .bind(&now)
+    .bind(&now)
+    .execute(pool)
+    .await?;
+
+    get_qc_by_ticket(pool, ticket_id)
+        .await?
+        .ok_or_else(|| AppError::Internal("Created QC missing".into()))
+}
+
+pub async fn list_qc_disputes(pool: &SqlitePool) -> Result<Vec<QcReconciliation>, AppError> {
+    let rows = sqlx::query_as::<_, QcReconciliation>(
+        "SELECT * FROM qc_reconciliations WHERE qc_status != 'PASSED' ORDER BY updated_at DESC",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+pub async fn invoice_exists(pool: &SqlitePool, invoice_no: &str) -> Result<bool, AppError> {
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM qc_reconciliations WHERE vendor_invoice_no = ?",
+    )
+    .bind(invoice_no)
+    .fetch_one(pool)
+    .await?;
+    Ok(count > 0)
+}
+
+pub async fn insert_whatsapp_message(
+    pool: &SqlitePool,
+    wamid: &str,
+    ticket_id: Option<&str>,
+    sender_role: &str,
+    sender_phone: &str,
+    direction: &str,
+    media_type: Option<&str>,
+    media_path: Option<&str>,
+    media_sha256: Option<&str>,
+    raw_text: Option<&str>,
+    translated_text: Option<&str>,
+    guard_status: Option<&str>,
+) -> Result<WhatsAppMessage, AppError> {
+    let id = format!("msg-{}", &Uuid::new_v4().to_string()[..8]);
+    let now = Utc::now().to_rfc3339();
+    sqlx::query(
+        r#"
+        INSERT INTO whatsapp_messages (
+            id, wamid, ticket_id, sender_role, sender_phone, direction,
+            media_type, media_path, media_sha256, raw_text, translated_text,
+            guard_status, timestamp
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        "#,
+    )
+    .bind(&id)
+    .bind(wamid)
+    .bind(ticket_id)
+    .bind(sender_role)
+    .bind(sender_phone)
+    .bind(direction)
+    .bind(media_type)
+    .bind(media_path)
+    .bind(media_sha256)
+    .bind(raw_text)
+    .bind(translated_text)
+    .bind(guard_status)
+    .bind(&now)
+    .execute(pool)
+    .await?;
+
+    let msg = sqlx::query_as::<_, WhatsAppMessage>("SELECT * FROM whatsapp_messages WHERE id = ?")
+        .bind(&id)
+        .fetch_one(pool)
+        .await?;
+    Ok(msg)
+}
+
+pub async fn list_messages_for_ticket(
+    pool: &SqlitePool,
+    ticket_id: &str,
+) -> Result<Vec<WhatsAppMessage>, AppError> {
+    let rows = sqlx::query_as::<_, WhatsAppMessage>(
+        "SELECT * FROM whatsapp_messages WHERE ticket_id = ? ORDER BY timestamp ASC",
+    )
+    .bind(ticket_id)
     .fetch_all(pool)
     .await?;
     Ok(rows)

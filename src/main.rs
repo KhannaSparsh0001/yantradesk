@@ -4,6 +4,7 @@ mod config;
 mod db;
 mod error;
 mod llm;
+mod orchestrator;
 mod rules;
 mod sie;
 
@@ -84,6 +85,16 @@ async fn main() {
         )
         .route("/contracts", get(api::contracts::list_contracts))
         .route("/contracts/ingest", post(api::contracts::ingest_document))
+        .route("/tickets", get(api::tickets::list_tickets))
+        .route("/tickets/{id}", get(api::tickets::get_ticket_detail))
+        .route("/tickets/{id}/approve", post(api::tickets::approve_ticket))
+        .route("/orchestrator/inbound", post(api::tickets::trigger_inbound))
+        .route("/qc/disputes", get(api::audit::list_qc_disputes))
+        .route("/audit/feed", get(api::audit::get_audit_feed))
+        .route("/audit/{ticket_id}", get(api::audit::get_ticket_audit))
+        .route("/technicians", get(api::audit::list_technicians))
+        .route("/parts", get(api::audit::list_parts))
+        .route("/purchase-orders", get(api::audit::list_purchase_orders))
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
         .with_state(state);
