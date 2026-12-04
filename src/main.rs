@@ -3,7 +3,9 @@ mod auth;
 mod config;
 mod db;
 mod error;
+mod llm;
 mod rules;
+mod sie;
 
 use std::{net::SocketAddr, sync::Arc};
 
@@ -17,12 +19,14 @@ use sqlx::SqlitePool;
 use tower_http::{cors::CorsLayer, trace::TraceLayer};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
-use crate::config::AppConfig;
+use crate::{config::AppConfig, llm::client::LlmClient, sie::client::SieClient};
 
 #[derive(Clone)]
 pub struct AppState {
     pub config: Arc<AppConfig>,
     pub db: SqlitePool,
+    pub sie: SieClient,
+    pub llm: LlmClient,
 }
 
 #[tokio::main]
@@ -53,9 +57,14 @@ async fn main() {
         .parse()
         .expect("Invalid HOST:PORT address");
 
+    let sie = SieClient::new(&config.sie_base_url, &config.sie_api_key);
+    let llm = LlmClient::new(&config.llm_base_url, &config.llm_api_key, &config.llm_model);
+
     let state = AppState {
         config: Arc::new(config),
         db,
+        sie,
+        llm,
     };
 
     let app = Router::new()

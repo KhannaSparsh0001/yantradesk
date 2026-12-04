@@ -9,6 +9,13 @@ pub struct AppConfig {
     pub jwt_expiry_hours: i64,
     pub sie_base_url: String,
     pub sie_api_key: String,
+    pub sie_embed_model: String,
+    pub sie_rerank_model: String,
+    pub sie_ner_model: String,
+    pub sie_audio_model: String,
+    pub sie_ocr_model: String,
+    pub sie_vision_model: String,
+    pub sie_guard_model: String,
     pub llm_base_url: String,
     pub llm_api_key: String,
     pub llm_model: String,
@@ -38,8 +45,22 @@ impl AppConfig {
                 .parse()
                 .unwrap_or(24),
             sie_base_url: env::var("SIE_BASE_URL")
-                .unwrap_or_else(|_| "https://api.superlinked.com/v1".to_string()),
+                .unwrap_or_else(|_| "https://api.superlinked.com".to_string()),
             sie_api_key: env::var("SIE_API_KEY").unwrap_or_default(),
+            sie_embed_model: env::var("SIE_EMBED_MODEL")
+                .unwrap_or_else(|_| "BAAI/bge-m3".to_string()),
+            sie_rerank_model: env::var("SIE_RERANK_MODEL")
+                .unwrap_or_else(|_| "Qwen/Qwen3-Reranker-0.6B".to_string()),
+            sie_ner_model: env::var("SIE_NER_MODEL")
+                .unwrap_or_else(|_| "urchade/gliner_multi-v2.1".to_string()),
+            sie_audio_model: env::var("SIE_AUDIO_MODEL")
+                .unwrap_or_else(|_| "openai/whisper-large-v3-turbo".to_string()),
+            sie_ocr_model: env::var("SIE_OCR_MODEL")
+                .unwrap_or_else(|_| "lightonai/LightOnOCR-3-4B:markdown".to_string()),
+            sie_vision_model: env::var("SIE_VISION_MODEL")
+                .unwrap_or_else(|_| "Qwen/Qwen3.5-4B".to_string()),
+            sie_guard_model: env::var("SIE_GUARD_MODEL")
+                .unwrap_or_else(|_| "Qwen/Qwen3Guard-Gen-4B".to_string()),
             llm_base_url: env::var("LLM_BASE_URL").unwrap_or_else(|_| {
                 "https://generativelanguage.googleapis.com/v1beta/openai".to_string()
             }),

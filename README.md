@@ -34,20 +34,27 @@
 ## Quickstart (Local Development)
 
 1. **Configure environment:**
+
    ```powershell
    Copy-Item .env.example .env
    # Fill in SIE_API_KEY, LLM_API_KEY, and WHATSAPP_* tokens in .env
    ```
+
 2. **Run tests:**
+
    ```powershell
    cargo test
    ```
+
 3. **Start the Rust backend:**
+
    ```powershell
    cargo run
    ```
+
    The server runs SQLite migrations (`migrations/0001_init_schema.sql`), seeds realistic B2B commercial HVAC/DG Set data (`admin@yantradesk.in` / `admin123`), and listens on `http://0.0.0.0:8080`.
 4. **Health check:**
+
    ```powershell
    Invoke-RestMethod -Uri "http://127.0.0.1:8080/health"
    ```
