@@ -1,0 +1,177 @@
+export const API_BASE =
+  process.env.NEXT_PUBLIC_API_BASE || "http://127.0.0.1:8080";
+
+export interface SupervisorInfo {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+}
+
+export interface Customer {
+  id: string;
+  name: string;
+  company_name: string;
+  phone: string;
+  preferred_language: string;
+  site_address: string;
+  credit_limit: number;
+  outstanding_balance: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Asset {
+  id: string;
+  customer_id: string;
+  serial_no: string;
+  model_code: string;
+  equipment_type: string;
+  install_date: string;
+  amc_contract_id: string | null;
+}
+
+export interface ServiceTicket {
+  id: string;
+  customer_id: string;
+  asset_id: string | null;
+  status: string;
+  severity: string;
+  warranty_decision: string | null;
+  fault_summary: string | null;
+  approved_parts_json: string;
+  cost_split_json: string;
+  assigned_tech_id: string | null;
+  human_approval_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QcReconciliation {
+  id: string;
+  ticket_id: string;
+  po_id: string | null;
+  tech_consumed_parts_json: string;
+  old_part_photo_path: string | null;
+  vendor_invoice_no: string | null;
+  vendor_billed_parts_json: string;
+  qc_status: string;
+  discrepancy_amount: number;
+  payment_hold_reason: string | null;
+  updated_at: string;
+}
+
+export interface WhatsAppMessage {
+  id: string;
+  wamid: string;
+  ticket_id: string | null;
+  sender_role: string;
+  sender_phone: string;
+  direction: string;
+  media_type: string | null;
+  raw_text: string | null;
+  translated_text: string | null;
+  guard_status: string | null;
+  timestamp: string;
+}
+
+export interface AuditLog {
+  id: string;
+  ticket_id: string | null;
+  actor_id: string | null;
+  timestamp: string;
+  stage: string;
+  sie_model_used: string | null;
+  confidence_score: number | null;
+  rule_evaluated: string | null;
+  decision_summary: string;
+  guard_passed: number | null;
+  raw_json_payload: string;
+}
+
+export interface Technician {
+  id: string;
+  name: string;
+  phone: string;
+  preferred_language: string;
+  skills_json: string;
+  zone: string;
+}
+
+export interface PartCatalogItem {
+  sku: string;
+  part_name: string;
+  aliases_text: string;
+  category: string;
+  stock_qty: number;
+  customer_mrp: number;
+}
+
+export interface TicketDetail {
+  ticket: ServiceTicket;
+  qc: QcReconciliation | null;
+  messages: WhatsAppMessage[];
+  audit_logs: AuditLog[];
+}
+
+async function apiFetch<T>(
+  path: string,
+  token: string | null,
+  init: RequestInit = {}
+): Promise<T> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(init.headers as Record<string, string> | undefined),
+  };
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(body || `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  login: (email: string, password: string) =>
+    apiFetch<{ token: string; supervisor: SupervisorInfo }>("/auth/login", null, {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+  health: () => apiFetch<{ status: string; database: boolean }>("/health", null),
+  listTickets: (token: string) => apiFetch<ServiceTicket[]>("/tickets", token),
+  getTicketDetail: (token: string, id: string) =>
+    apiFetch<TicketDetail>(`/tickets/${id}`, token),
+  approveTicket: (token: string, id: string, approved: boolean, note?: string) =>
+    apiFetch<ServiceTicket>(`/tickets/${id}/approve`, token, {
+      method: "POST",
+      body: JSON.stringify({ approved, note }),
+    }),
+  listQcDisputes: (token: string) =>
+    apiFetch<QcReconciliation[]>("/qc/disputes", token),
+  listAuditFeed: (token: string) => apiFetch<AuditLog[]>("/audit/feed", token),
+  listCustomers: (token: string) => apiFetch<Customer[]>("/customers", token),
+  getCustomer: (token: string, id: string) =>
+    apiFetch<{ customer: Customer; assets: Asset[] }>(`/customers/${id}`, token),
+  createCustomer: (token: string, data: Partial<Customer>) =>
+    apiFetch<Customer>("/customers", token, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  updateCustomer: (token: string, id: string, data: Partial<Customer>) =>
+    apiFetch<Customer>(`/customers/${id}`, token, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  createAsset: (token: string, customerId: string, data: Partial<Asset>) =>
+    apiFetch<Asset>(`/customers/${customerId}/assets`, token, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  listTechnicians: (token: string) =>
+    apiFetch<Technician[]>("/technicians", token),
+  listParts: (token: string) => apiFetch<PartCatalogItem[]>("/parts", token),
+};
