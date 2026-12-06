@@ -1,7 +1,10 @@
 import http from "node:http";
 import makeWASocket, {
+  Browsers,
   DisconnectReason,
   downloadMediaMessage,
+  fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   useMultiFileAuthState,
 } from "@whiskeysockets/baileys";
 import pino from "pino";
@@ -13,12 +16,33 @@ const BRIDGE_PORT = Number(process.env.BRIDGE_PORT || 3001);
 const BRIDGE_SECRET = process.env.WHATSAPP_BRIDGE_SECRET || "";
 
 let sock = null;
+const phoneToJid = new Map();
+
+async function getWaVersion() {
+  try {
+    const res = await fetchLatestWaWebVersion({});
+    if (res?.version) {
+      console.log(`Using live WA Web v${res.version.join(".")} (isLatest: ${res.isLatest})`);
+      return res.version;
+    }
+  } catch (e) {
+    console.warn("fetchLatestWaWebVersion failed, falling back:", e?.message);
+  }
+  const fallback = await fetchLatestBaileysVersion();
+  console.log(`Using fallback WA Web v${fallback.version.join(".")} (isLatest: ${fallback.isLatest})`);
+  return fallback.version;
+}
 
 async function startBridge() {
   const { state, saveCreds } = await useMultiFileAuthState("./auth_info");
+  const version = await getWaVersion();
 
   sock = makeWASocket({
+    version,
     auth: state,
+    browser: Browsers.ubuntu("Chrome"),
+    syncFullHistory: false,
+    connectTimeoutMs: 60_000,
     logger: pino({ level: "warn" }),
     printQRInTerminal: false,
   });
@@ -35,8 +59,11 @@ async function startBridge() {
       console.log("Baileys WhatsApp bridge connected!");
     } else if (connection === "close") {
       const statusCode = lastDisconnect?.error?.output?.statusCode;
+      const errMsg = lastDisconnect?.error?.message || "unknown";
       const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
-      console.warn("WhatsApp connection closed. Reconnect:", shouldReconnect);
+      console.warn(
+        `WhatsApp connection closed (code=${statusCode}, err=${errMsg}). Reconnect: ${shouldReconnect}`
+      );
       if (shouldReconnect) {
         setTimeout(startBridge, 3000);
       }
@@ -52,7 +79,9 @@ async function startBridge() {
         const jid = msg.key.remoteJid || "";
         if (!jid || jid.endsWith("@g.us") || jid === "status@broadcast") continue;
 
-        const senderPhone = `+${jid.split("@")[0].replace(/\D/g, "")}`;
+        const resolvedJid = msg.key.remoteJidAlt || jid;
+        const senderPhone = `+${resolvedJid.split("@")[0].replace(/\D/g, "")}`;
+        phoneToJid.set(senderPhone, jid);
         const wamid = msg.key.id || `baileys-${Date.now()}`;
         const content = msg.message;
 
@@ -134,7 +163,8 @@ function startSendServer() {
         return;
       }
       const digits = String(to).replace(/\D/g, "");
-      const jid = `${digits}@s.whatsapp.net`;
+      const normalized = `+${digits}`;
+      const jid = phoneToJid.get(normalized) || `${digits}@s.whatsapp.net`;
       await sock.sendMessage(jid, { text: String(text) });
       console.log(`Sent WhatsApp reply to ${jid}`);
       res.writeHead(200, { "Content-Type": "application/json" });
