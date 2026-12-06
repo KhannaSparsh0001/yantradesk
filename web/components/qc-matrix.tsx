@@ -1,0 +1,147 @@
+"use client";
+
+import React from "react";
+import { AlertTriangle, Camera, CheckCircle2 } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { QcReconciliation, ServiceTicket } from "@/lib/api";
+
+interface PartQty {
+  sku: string;
+  qty: number;
+}
+
+interface VendorItem {
+  sku: string;
+  qty: number;
+  unit_rate: number;
+}
+
+export function QcMatrix({
+  disputes,
+  tickets,
+}: {
+  disputes: QcReconciliation[];
+  tickets: ServiceTicket[];
+}) {
+  if (disputes.length === 0) {
+    return (
+      <Card>
+        <CardContent className="py-12 text-center text-sm text-slate-500">
+          No active 3-way QC holds or vendor invoice disputes.
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {disputes.map((d) => {
+        const ticket = tickets.find((t) => t.id === d.ticket_id);
+        const approved: PartQty[] = safeJson(ticket?.approved_parts_json, []);
+        const consumed: PartQty[] = safeJson(d.tech_consumed_parts_json, []);
+        const billed: VendorItem[] = safeJson(d.vendor_billed_parts_json, []);
+
+        const skus = Array.from(
+          new Set([
+            ...approved.map((x) => x.sku),
+            ...consumed.map((x) => x.sku),
+            ...billed.map((x) => x.sku),
+          ])
+        );
+
+        return (
+          <Card key={d.id} className="border-rose-500/35">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <CardTitle className="flex items-center gap-2 font-mono text-amber-300">
+                  <AlertTriangle className="w-4 h-4 text-rose-400" />
+                  Ticket {d.ticket_id} · Invoice {d.vendor_invoice_no || "Pending"}
+                </CardTitle>
+                <p className="text-xs text-rose-200/90">{d.payment_hold_reason}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant={d.old_part_photo_path ? "emerald" : "rose"}>
+                  <Camera className="w-3 h-3" />
+                  {d.old_part_photo_path ? "Photo Proof Verified" : "No Photo Proof"}
+                </Badge>
+                <Badge variant="rose">
+                  {d.qc_status} · Blocked ₹{d.discrepancy_amount.toLocaleString()}
+                </Badge>
+              </div>
+            </CardHeader>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Part SKU</TableHead>
+                    <TableHead>Approved Qty</TableHead>
+                    <TableHead>Tech Consumed</TableHead>
+                    <TableHead>Vendor Billed Qty</TableHead>
+                    <TableHead>Billed Unit Rate</TableHead>
+                    <TableHead>Line Check</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {skus.map((sku) => {
+                    const appQ = approved.find((x) => x.sku === sku)?.qty ?? 0;
+                    const techQ = consumed.find((x) => x.sku === sku)?.qty ?? 0;
+                    const billItem = billed.find((x) => x.sku === sku);
+                    const billQ = billItem?.qty ?? 0;
+                    const qtyBad = billQ > techQ || techQ > appQ;
+
+                    return (
+                      <TableRow key={sku}>
+                        <TableCell className="font-mono text-xs text-amber-300">
+                          {sku}
+                        </TableCell>
+                        <TableCell className="text-xs">{appQ}</TableCell>
+                        <TableCell className="text-xs">{techQ}</TableCell>
+                        <TableCell
+                          className={`text-xs font-semibold ${
+                            qtyBad ? "text-rose-400" : "text-slate-200"
+                          }`}
+                        >
+                          {billQ}
+                        </TableCell>
+                        <TableCell className="text-xs font-mono">
+                          {billItem ? `₹${billItem.unit_rate.toLocaleString()}` : "—"}
+                        </TableCell>
+                        <TableCell>
+                          {qtyBad ? (
+                            <Badge variant="rose">Mismatch</Badge>
+                          ) : (
+                            <Badge variant="emerald">
+                              <CheckCircle2 className="w-3 h-3" /> OK
+                            </Badge>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
+function safeJson<T>(raw: string | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}

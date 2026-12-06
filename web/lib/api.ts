@@ -107,6 +107,39 @@ export interface PartCatalogItem {
   customer_mrp: number;
 }
 
+export interface AmcContract {
+  id: string;
+  contract_no: string;
+  customer_id: string;
+  start_date: string;
+  end_date: string;
+  sla_response_hours: number;
+  sla_penalty_per_hr: number;
+  pm_interval_days: number;
+}
+
+export interface AmcClause {
+  id: string;
+  amc_contract_id: string;
+  clause_type: string;
+  description: string;
+}
+
+export interface ContractWithClauses {
+  contract: AmcContract;
+  clauses: AmcClause[];
+}
+
+export interface PurchaseOrder {
+  id: string;
+  ticket_id: string;
+  vendor_id: string;
+  items_json: string;
+  total_amount: number;
+  status: string;
+  created_at: string;
+}
+
 export interface TicketDetail {
   ticket: ServiceTicket;
   qc: QcReconciliation | null;
@@ -174,4 +207,25 @@ export const api = {
   listTechnicians: (token: string) =>
     apiFetch<Technician[]>("/technicians", token),
   listParts: (token: string) => apiFetch<PartCatalogItem[]>("/parts", token),
+  listContracts: (token: string) =>
+    apiFetch<ContractWithClauses[]>("/contracts", token),
+  ingestContract: (
+    token: string,
+    amc_contract_id: string,
+    raw_text: string
+  ) =>
+    apiFetch<{ items_indexed: number; clauses_or_sections: string[] }>(
+      "/contracts/ingest",
+      token,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          kind: "amc_contract",
+          amc_contract_id,
+          raw_text,
+        }),
+      }
+    ),
+  listPurchaseOrders: (token: string) =>
+    apiFetch<PurchaseOrder[]>("/purchase-orders", token),
 };
