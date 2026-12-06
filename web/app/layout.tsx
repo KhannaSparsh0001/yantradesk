@@ -17,10 +17,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`dark ${inter.variable} ${mono.variable}`}>
-      <body className="min-h-screen bg-[#0b1120] text-slate-100 font-sans text-sm antialiased">
+    <html lang="en" className={`${inter.variable} ${mono.variable}`}>
+      <body className="min-h-screen bg-slate-50 text-slate-900 dark:bg-[#0b1120] dark:text-slate-100 font-sans text-sm antialiased transition-colors">
         {children}
-        <Toaster richColors theme="dark" position="bottom-right" />
+        <Toaster richColors position="bottom-right" />
       </body>
     </html>
   );

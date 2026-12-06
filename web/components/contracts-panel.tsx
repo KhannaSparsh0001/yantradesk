@@ -61,7 +61,7 @@ export function ContractsPanel({
               {clauses.map((cl) => (
                 <div
                   key={cl.id}
-                  className="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800 text-xs flex items-start gap-2.5"
+                  className="p-3 rounded-lg bg-slate-50 border border-slate-200 dark:bg-slate-950/70 dark:border-slate-800 text-xs flex items-start gap-2.5"
                 >
                   <Badge
                     variant={
@@ -74,7 +74,7 @@ export function ContractsPanel({
                   >
                     {cl.clause_type}
                   </Badge>
-                  <span className="text-slate-200 leading-relaxed">
+                  <span className="text-slate-700 dark:text-slate-200 leading-relaxed">
                     {cl.description}
                   </span>
                 </div>
@@ -98,7 +98,7 @@ export function ContractsPanel({
               <select
                 value={selectedId}
                 onChange={(e) => setSelectedId(e.target.value)}
-                className="mt-1 w-full h-9 rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white"
+                className="mt-1 w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
               >
                 {contracts.map(({ contract }) => (
                   <option key={contract.id} value={contract.id}>
@@ -114,7 +114,7 @@ export function ContractsPanel({
                 placeholder="- Compressor motor covered&#10;- Refrigerant gas excluded&#10;- Quarterly PM mandatory within 90 days"
                 value={rawText}
                 onChange={(e) => setRawText(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-amber-400"
                 required
               />
             </label>

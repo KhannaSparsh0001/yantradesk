@@ -10,9 +10,11 @@ import {
   FileText,
   LayoutDashboard,
   LogOut,
+  Moon,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  Sun,
   Users,
   Wrench,
   XCircle,
@@ -69,6 +71,7 @@ export default function YantraDeskConsole() {
   const [password, setPassword] = useState("admin123");
 
   const [tab, setTab] = useState<Tab>("dashboard");
+  const [darkMode, setDarkMode] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [loading, setLoading] = useState(false);
 
@@ -105,9 +108,21 @@ export default function YantraDeskConsole() {
   useEffect(() => {
     const saved = localStorage.getItem("yd_token");
     const savedSup = localStorage.getItem("yd_sup");
+    const savedTheme = localStorage.getItem("yd_theme");
     if (saved) setToken(saved);
     if (savedSup) setSupervisor(JSON.parse(savedSup));
+    if (savedTheme === "dark") {
+      setDarkMode(true);
+      document.documentElement.classList.add("dark");
+    }
   }, []);
+
+  function toggleTheme() {
+    const next = !darkMode;
+    setDarkMode(next);
+    document.documentElement.classList.toggle("dark", next);
+    localStorage.setItem("yd_theme", next ? "dark" : "light");
+  }
 
   const refreshAll = useCallback(async () => {
     if (!token) return;
@@ -266,24 +281,29 @@ export default function YantraDeskConsole() {
 
   if (!token) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 bg-[#0b1120]">
-        <Card className="w-full max-w-md shadow-2xl">
+      <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50 dark:bg-[#0b1120]">
+        <Card className="w-full max-w-md shadow-xl">
           <CardHeader className="space-y-3">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30">
-                <Cog className="w-7 h-7 text-amber-400" />
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30">
+                  <Cog className="w-7 h-7 text-amber-500 dark:text-amber-400" />
+                </div>
+                <div>
+                  <CardTitle className="text-xl">YantraDesk Console</CardTitle>
+                  <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                    Supervisor Approvals · 3-Way Vendor QC · Agent Audit
+                  </p>
+                </div>
               </div>
-              <div>
-                <CardTitle className="text-xl">YantraDesk Console</CardTitle>
-                <p className="text-sm text-slate-400 mt-0.5">
-                  Supervisor Approvals · 3-Way Vendor QC · Agent Audit
-                </p>
-              </div>
+              <Button variant="ghost" size="sm" onClick={toggleTheme} type="button">
+                {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </Button>
             </div>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleLogin} className="space-y-4">
-              <label className="block text-sm font-medium text-slate-300 space-y-1.5">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 space-y-1.5">
                 <span>Supervisor Email</span>
                 <Input
                   type="email"
@@ -292,7 +312,7 @@ export default function YantraDeskConsole() {
                   required
                 />
               </label>
-              <label className="block text-sm font-medium text-slate-300 space-y-1.5">
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 space-y-1.5">
                 <span>Password</span>
                 <Input
                   type="password"
@@ -314,17 +334,17 @@ export default function YantraDeskConsole() {
   const pendingApprovals = tickets.filter((t) => t.status === "AWAITING_APPROVAL");
 
   return (
-    <div className="min-h-screen flex bg-[#0b1120]">
+    <div className="min-h-screen flex bg-slate-50 dark:bg-[#0b1120]">
       {/* Left Sidebar */}
-      <aside className="w-72 shrink-0 border-r border-slate-800/90 bg-slate-950/70 flex flex-col justify-between p-5">
+      <aside className="w-72 shrink-0 border-r border-slate-200 bg-white dark:border-slate-800/90 dark:bg-slate-950/70 flex flex-col justify-between p-5">
         <div>
-          <div className="flex items-center gap-3 px-2 pt-2 pb-6 mb-6 border-b border-slate-800/70">
-            <Cog className="w-7 h-7 text-amber-400" />
+          <div className="flex items-center gap-3 px-2 pt-2 pb-6 mb-6 border-b border-slate-200 dark:border-slate-800/70">
+            <Cog className="w-7 h-7 text-amber-500 dark:text-amber-400" />
             <div>
-              <div className="font-bold text-lg text-white leading-none">
+              <div className="font-bold text-lg text-slate-900 dark:text-white leading-none">
                 YantraDesk
               </div>
-              <div className="text-xs text-emerald-400 mt-1">
+              <div className="text-xs text-emerald-600 dark:text-emerald-400 mt-1">
                 Operations &amp; QC
               </div>
             </div>
@@ -402,21 +422,25 @@ export default function YantraDeskConsole() {
       {/* Main Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
-        <header className="border-b border-slate-800/90 bg-slate-900/50 px-6 py-4 flex items-center justify-between">
-          <h1 className="text-lg font-semibold text-white">
+        <header className="border-b border-slate-200 bg-white/80 dark:border-slate-800/90 dark:bg-slate-900/50 backdrop-blur px-6 py-4 flex items-center justify-between">
+          <h1 className="text-lg font-semibold text-slate-900 dark:text-white">
             {TAB_TITLES[tab]}
           </h1>
 
           <div className="flex items-center gap-4 text-sm">
-            <label className="flex items-center gap-1.5 text-slate-300 cursor-pointer">
+            <label className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={autoRefresh}
                 onChange={(e) => setAutoRefresh(e.target.checked)}
-                className="accent-amber-400"
+                className="accent-amber-500"
               />
               Live Poll (5s)
             </label>
+            <Button variant="secondary" size="sm" onClick={toggleTheme}>
+              {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              {darkMode ? "Light" : "Dark"}
+            </Button>
             <Button variant="secondary" size="sm" onClick={refreshAll}>
               <RefreshCw
                 className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
@@ -841,8 +865,8 @@ function SideBtn({
       onClick={onClick}
       className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm font-medium transition cursor-pointer ${
         active
-          ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
-          : "text-slate-400 hover:bg-slate-900 hover:text-slate-200 border border-transparent"
+          ? "bg-amber-50 text-amber-800 border border-amber-300 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30"
+          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900 dark:hover:text-slate-200 border border-transparent"
       }`}
     >
       <span className="flex items-center gap-3">

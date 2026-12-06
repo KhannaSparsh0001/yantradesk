@@ -18,7 +18,10 @@ export function TableHeader({
 }: React.HTMLAttributes<HTMLTableSectionElement>) {
   return (
     <thead
-      className={cn("bg-slate-950/70 text-xs uppercase tracking-wider text-slate-400", className)}
+      className={cn(
+        "bg-slate-50 text-xs uppercase tracking-wider text-slate-500 dark:bg-slate-950/70 dark:text-slate-400",
+        className
+      )}
       {...props}
     />
   );
@@ -28,7 +31,12 @@ export function TableBody({
   className,
   ...props
 }: React.HTMLAttributes<HTMLTableSectionElement>) {
-  return <tbody className={cn("divide-y divide-slate-800/80", className)} {...props} />;
+  return (
+    <tbody
+      className={cn("divide-y divide-slate-200 dark:divide-slate-800/80", className)}
+      {...props}
+    />
+  );
 }
 
 export function TableRow({
@@ -37,7 +45,10 @@ export function TableRow({
 }: React.HTMLAttributes<HTMLTableRowElement>) {
   return (
     <tr
-      className={cn("transition-colors hover:bg-slate-800/35", className)}
+      className={cn(
+        "transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/35",
+        className
+      )}
       {...props}
     />
   );

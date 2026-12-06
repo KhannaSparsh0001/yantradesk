@@ -42,15 +42,15 @@ export function TicketDrawer({
         </div>
 
         {/* Financial Split & HITL Action */}
-        <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/70 space-y-3">
+        <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-950/70 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase text-slate-400">
+            <span className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
               Cost Split Ledger
             </span>
             <CostSplitPills jsonStr={ticket.cost_split_json} />
           </div>
           {ticket.fault_summary && (
-            <p className="text-xs text-slate-300 border-t border-slate-800 pt-2">
+            <p className="text-xs text-slate-700 dark:text-slate-300 border-t border-slate-200 dark:border-slate-800 pt-2">
               {ticket.fault_summary}
             </p>
           )}
@@ -110,8 +110,8 @@ export function TicketDrawer({
                   <div
                     className={`max-w-[88%] rounded-xl px-3.5 py-2.5 text-xs space-y-1 border ${
                       isOut
-                        ? "bg-emerald-950/40 border-emerald-500/30 text-slate-100"
-                        : "bg-slate-950 border-slate-800 text-slate-200"
+                        ? "bg-emerald-50 border-emerald-200 text-slate-900 dark:bg-emerald-950/40 dark:border-emerald-500/30 dark:text-slate-100"
+                        : "bg-slate-100 border-slate-200 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-slate-200"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-3 text-[10px] text-slate-400">
