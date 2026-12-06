@@ -27,7 +27,7 @@
 * **Backend:** Rust (`axum`, `tokio`, `sqlx` + SQLite, `reqwest`, `serde`, `argon2`, `jsonwebtoken`, `hmac` + `sha2`)
 * **AI & Intelligence:** Superlinked Intelligence Engine (**SIE Serverless** — Audio Transcription, Image Understanding, Doc-to-Markdown, Structured Extraction, Embeddings & Reranking, Classification/Decision, Translation, Guard) + Frontier LLM (Gemini) for multi-clause reasoning
 * **Messaging:** Live WhatsApp via **Baileys WebSocket QR Bridge** (zero Meta account required) + full **Meta WhatsApp Cloud API** webhook support (`GET/POST /webhooks/whatsapp`)
-* **Admin / Supervisor Console:** Next.js + TypeScript + Tailwind CSS (Pending Approvals, Customer/Asset CRUD, 3-Way QC Disputes, Live Agent Audit Telemetry)
+* **Admin / Supervisor Console:** Next.js + TypeScript + Tailwind CSS + `shadcn/ui` (Operations Dashboard, Light/Dark Theme, HITL Approvals, 3-Way QC Matrix, Customer/Asset CRUD, AMC Contracts, Live Agent Audit Telemetry)
 
 ---
 
