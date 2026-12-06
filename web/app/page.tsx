@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   Cog,
   FileText,
+  LayoutDashboard,
   LogOut,
   RefreshCw,
   ShieldAlert,
@@ -34,6 +35,7 @@ import { ConfidenceBar, CostSplitPills, StatusBadge } from "@/components/badges"
 import { TicketDrawer } from "@/components/ticket-drawer";
 import { QcMatrix } from "@/components/qc-matrix";
 import { ContractsPanel } from "@/components/contracts-panel";
+import { DashboardPanel } from "@/components/dashboard-panel";
 import {
   api,
   Asset,
@@ -48,7 +50,17 @@ import {
   TicketDetail,
 } from "@/lib/api";
 
-type Tab = "tickets" | "qc" | "customers" | "contracts" | "inventory" | "audit";
+type Tab = "dashboard" | "tickets" | "qc" | "customers" | "contracts" | "inventory" | "audit";
+
+const TAB_TITLES: Record<Tab, string> = {
+  dashboard: "Operations Dashboard",
+  tickets: "Service Tickets & HITL Approvals",
+  qc: "3-Way QC & Vendor Reconciliation",
+  customers: "Customer Profiles & Equipment Assets",
+  contracts: "AMC Contracts & Clauses",
+  inventory: "Field Technicians & Spare Parts",
+  audit: "Live Agent Activity & SIE Telemetry",
+};
 
 export default function YantraDeskConsole() {
   const [token, setToken] = useState<string | null>(null);
@@ -56,7 +68,7 @@ export default function YantraDeskConsole() {
   const [email, setEmail] = useState("admin@yantradesk.in");
   const [password, setPassword] = useState("admin123");
 
-  const [tab, setTab] = useState<Tab>("tickets");
+  const [tab, setTab] = useState<Tab>("dashboard");
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [loading, setLoading] = useState(false);
 
@@ -262,8 +274,8 @@ export default function YantraDeskConsole() {
                 <Cog className="w-7 h-7 text-amber-400" />
               </div>
               <div>
-                <CardTitle className="text-lg">YantraDesk Console</CardTitle>
-                <p className="text-xs text-slate-400">
+                <CardTitle className="text-xl">YantraDesk Console</CardTitle>
+                <p className="text-sm text-slate-400 mt-0.5">
                   Supervisor Approvals · 3-Way Vendor QC · Agent Audit
                 </p>
               </div>
@@ -271,7 +283,7 @@ export default function YantraDeskConsole() {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleLogin} className="space-y-4">
-              <label className="block text-xs font-medium text-slate-300 space-y-1">
+              <label className="block text-sm font-medium text-slate-300 space-y-1.5">
                 <span>Supervisor Email</span>
                 <Input
                   type="email"
@@ -280,7 +292,7 @@ export default function YantraDeskConsole() {
                   required
                 />
               </label>
-              <label className="block text-xs font-medium text-slate-300 space-y-1">
+              <label className="block text-sm font-medium text-slate-300 space-y-1.5">
                 <span>Password</span>
                 <Input
                   type="password"
@@ -304,21 +316,28 @@ export default function YantraDeskConsole() {
   return (
     <div className="min-h-screen flex bg-[#0b1120]">
       {/* Left Sidebar */}
-      <aside className="w-64 shrink-0 border-r border-slate-800/90 bg-slate-950/70 flex flex-col justify-between p-4">
-        <div className="space-y-6">
-          <div className="flex items-center gap-2.5 px-2 pt-1">
-            <Cog className="w-6 h-6 text-amber-400" />
+      <aside className="w-72 shrink-0 border-r border-slate-800/90 bg-slate-950/70 flex flex-col justify-between p-5">
+        <div>
+          <div className="flex items-center gap-3 px-2 pt-2 pb-6 mb-6 border-b border-slate-800/70">
+            <Cog className="w-7 h-7 text-amber-400" />
             <div>
-              <div className="font-bold text-base text-white leading-none">
+              <div className="font-bold text-lg text-white leading-none">
                 YantraDesk
               </div>
-              <div className="text-[11px] text-emerald-400 mt-1">
+              <div className="text-xs text-emerald-400 mt-1">
                 Operations &amp; QC
               </div>
             </div>
           </div>
 
-          <nav className="space-y-1">
+          <nav className="space-y-1.5">
+            <SideBtn
+              active={tab === "dashboard"}
+              onClick={() => setTab("dashboard")}
+              icon={<LayoutDashboard className="w-4 h-4" />}
+            >
+              Dashboard
+            </SideBtn>
             <SideBtn
               active={tab === "tickets"}
               onClick={() => setTab("tickets")}
@@ -383,31 +402,12 @@ export default function YantraDeskConsole() {
       {/* Main Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
-        <header className="border-b border-slate-800/90 bg-slate-900/50 px-6 py-3 flex items-center justify-between">
-          <div className="grid grid-cols-4 gap-6 text-xs">
-            <div>
-              <span className="text-slate-400">Tickets:</span>{" "}
-              <span className="font-bold text-white">{tickets.length}</span>
-            </div>
-            <div>
-              <span className="text-slate-400">Held HITL:</span>{" "}
-              <span className="font-bold text-amber-400">
-                {pendingApprovals.length}
-              </span>
-            </div>
-            <div>
-              <span className="text-slate-400">QC Disputes:</span>{" "}
-              <span className="font-bold text-rose-400">{disputes.length}</span>
-            </div>
-            <div>
-              <span className="text-slate-400">Audit Events:</span>{" "}
-              <span className="font-bold text-emerald-400">
-                {auditFeed.length}
-              </span>
-            </div>
-          </div>
+        <header className="border-b border-slate-800/90 bg-slate-900/50 px-6 py-4 flex items-center justify-between">
+          <h1 className="text-lg font-semibold text-white">
+            {TAB_TITLES[tab]}
+          </h1>
 
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex items-center gap-4 text-sm">
             <label className="flex items-center gap-1.5 text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
@@ -427,6 +427,17 @@ export default function YantraDeskConsole() {
         </header>
 
         <main className="flex-1 p-6 space-y-6 overflow-y-auto">
+          {tab === "dashboard" && (
+            <DashboardPanel
+              tickets={tickets}
+              disputes={disputes}
+              customers={customers}
+              auditFeed={auditFeed}
+              onNavigate={(nextTab) => setTab(nextTab)}
+              onInspectTicket={openTicket}
+            />
+          )}
+
           {tab === "tickets" && (
             <Card>
               <CardHeader>
@@ -828,18 +839,18 @@ function SideBtn({
   return (
     <button
       onClick={onClick}
-      className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition cursor-pointer ${
+      className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm font-medium transition cursor-pointer ${
         active
           ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
           : "text-slate-400 hover:bg-slate-900 hover:text-slate-200 border border-transparent"
       }`}
     >
-      <span className="flex items-center gap-2.5">
+      <span className="flex items-center gap-3">
         {icon}
         {children}
       </span>
       {badge !== undefined && (
-        <Badge variant={badgeVariant} className="px-1.5 py-0 text-[10px]">
+        <Badge variant={badgeVariant} className="px-2 py-0 text-xs">
           {badge}
         </Badge>
       )}

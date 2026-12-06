@@ -34,7 +34,7 @@ export function CardTitle({
 }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h3
-      className={cn("text-sm font-semibold tracking-tight text-white", className)}
+      className={cn("text-base font-semibold tracking-tight text-white", className)}
       {...props}
     />
   );

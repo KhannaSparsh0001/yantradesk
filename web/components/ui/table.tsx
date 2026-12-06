@@ -18,7 +18,7 @@ export function TableHeader({
 }: React.HTMLAttributes<HTMLTableSectionElement>) {
   return (
     <thead
-      className={cn("bg-slate-950/70 text-[11px] uppercase tracking-wider text-slate-400", className)}
+      className={cn("bg-slate-950/70 text-xs uppercase tracking-wider text-slate-400", className)}
       {...props}
     />
   );
@@ -56,5 +56,5 @@ export function TableCell({
   className,
   ...props
 }: React.TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn("px-4 py-3 align-middle", className)} {...props} />;
+  return <td className={cn("px-4 py-3.5 align-middle text-sm", className)} {...props} />;
 }
