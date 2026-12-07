@@ -116,9 +116,11 @@ export function GuidedTour({
 
   return (
     <div className="fixed inset-0 z-50">
-      {/* Clickable backdrop */}
+      {/* Clickable backdrop (transparent when spotlight cutout is active so target stays 100% bright) */}
       <div
-        className="absolute inset-0 bg-slate-950/60 backdrop-blur-[1px] transition-opacity"
+        className={`absolute inset-0 transition-opacity ${
+          rect ? "bg-transparent" : "bg-slate-950/65 backdrop-blur-[1px]"
+        }`}
         onClick={onClose}
       />
 
