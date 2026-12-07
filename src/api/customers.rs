@@ -9,7 +9,7 @@ use serde_json::json;
 use crate::{
     auth::AuthSupervisor,
     db::{
-        models::{Asset, Customer},
+        models::{Asset, Customer, PhoneHistory},
         repo::{self, AuditEntry, NewAsset, NewCustomer, UpdateCustomer},
     },
     error::AppError,
@@ -55,6 +55,7 @@ pub struct CreateAssetRequest {
 pub struct CustomerDetailResponse {
     pub customer: Customer,
     pub assets: Vec<Asset>,
+    pub phone_history: Vec<PhoneHistory>,
 }
 
 pub async fn list_customers(
@@ -120,7 +121,12 @@ pub async fn get_customer(
         .await?
         .ok_or_else(|| AppError::NotFound(format!("Customer {id} not found")))?;
     let assets = repo::list_assets_by_customer(&state.db, &id).await?;
-    Ok(Json(CustomerDetailResponse { customer, assets }))
+    let phone_history = repo::list_phone_history(&state.db, "CUSTOMER", &id).await?;
+    Ok(Json(CustomerDetailResponse {
+        customer,
+        assets,
+        phone_history,
+    }))
 }
 
 pub async fn update_customer(
@@ -139,13 +145,25 @@ pub async fn update_customer(
         UpdateCustomer {
             name: req.name.as_deref(),
             company_name: req.company_name.as_deref(),
-            phone: req.phone.as_deref(),
+            phone: req.phone.as_deref().map(str::trim),
             preferred_language: req.preferred_language.as_deref(),
             site_address: req.site_address.as_deref(),
             credit_limit: req.credit_limit,
         },
     )
     .await?;
+
+    if before.phone != updated.phone {
+        repo::record_phone_change(
+            &state.db,
+            "CUSTOMER",
+            &id,
+            &before.phone,
+            &updated.phone,
+            &sup.id,
+        )
+        .await?;
+    }
 
     let _ = repo::append_audit_log(
         &state.db,

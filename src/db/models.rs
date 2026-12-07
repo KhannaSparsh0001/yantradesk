@@ -233,3 +233,23 @@ pub struct AuditLog {
     pub guard_passed: Option<i64>,
     pub raw_json_payload: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct PhoneHistory {
+    pub id: String,
+    pub entity_type: String,
+    pub entity_id: String,
+    pub old_phone: String,
+    pub new_phone: String,
+    pub changed_by: Option<String>,
+    pub changed_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct VendorProfile {
+    pub vendor_id: String,
+    pub vendor_name: String,
+    pub vendor_phone: String,
+    pub vendor_language: String,
+    pub sku_count: i64,
+}

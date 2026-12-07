@@ -110,6 +110,15 @@ async fn main() {
             get(api::audit::list_technicians).post(api::audit::create_technician),
         )
         .route(
+            "/technicians/{id}",
+            get(api::audit::get_technician_detail).patch(api::audit::update_technician),
+        )
+        .route("/vendors", get(api::audit::list_vendors))
+        .route(
+            "/vendors/{id}",
+            get(api::audit::get_vendor_detail).patch(api::audit::update_vendor),
+        )
+        .route(
             "/parts",
             get(api::audit::list_parts).post(api::audit::create_part),
         )

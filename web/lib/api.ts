@@ -140,6 +140,24 @@ export interface PurchaseOrder {
   created_at: string;
 }
 
+export interface PhoneHistory {
+  id: string;
+  entity_type: string;
+  entity_id: string;
+  old_phone: string;
+  new_phone: string;
+  changed_by: string | null;
+  changed_at: string;
+}
+
+export interface VendorProfile {
+  vendor_id: string;
+  vendor_name: string;
+  vendor_phone: string;
+  vendor_language: string;
+  sku_count: number;
+}
+
 export interface TicketDetail {
   ticket: ServiceTicket;
   qc: QcReconciliation | null;
@@ -194,7 +212,10 @@ export const api = {
   listAuditFeed: (token: string) => apiFetch<AuditLog[]>("/audit/feed", token),
   listCustomers: (token: string) => apiFetch<Customer[]>("/customers", token),
   getCustomer: (token: string, id: string) =>
-    apiFetch<{ customer: Customer; assets: Asset[] }>(`/customers/${id}`, token),
+    apiFetch<{ customer: Customer; assets: Asset[]; phone_history: PhoneHistory[] }>(
+      `/customers/${id}`,
+      token
+    ),
   createCustomer: (token: string, data: Partial<Customer>) =>
     apiFetch<Customer>("/customers", token, {
       method: "POST",
@@ -212,6 +233,35 @@ export const api = {
     }),
   listTechnicians: (token: string) =>
     apiFetch<Technician[]>("/technicians", token),
+  getTechnician: (token: string, id: string) =>
+    apiFetch<{ technician: Technician; phone_history: PhoneHistory[] }>(
+      `/technicians/${id}`,
+      token
+    ),
+  updateTechnician: (
+    token: string,
+    id: string,
+    data: { name?: string; phone?: string; preferred_language?: string; zone?: string }
+  ) =>
+    apiFetch<Technician>(`/technicians/${id}`, token, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  listVendors: (token: string) => apiFetch<VendorProfile[]>("/vendors", token),
+  getVendor: (token: string, id: string) =>
+    apiFetch<{ vendor: VendorProfile; phone_history: PhoneHistory[] }>(
+      `/vendors/${id}`,
+      token
+    ),
+  updateVendor: (
+    token: string,
+    id: string,
+    data: { vendor_name?: string; vendor_phone?: string; vendor_language?: string }
+  ) =>
+    apiFetch<VendorProfile>(`/vendors/${id}`, token, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
   createTechnician: (
     token: string,
     data: {

@@ -5,8 +5,8 @@ use uuid::Uuid;
 use crate::{
     db::models::{
         AmcClause, AmcContract, Asset, AuditLog, Customer, EquipmentManual, PartCatalogItem,
-        PurchaseOrder, QcReconciliation, ServiceHistory, ServiceTicket, Supervisor, Technician,
-        VendorRateCard, WhatsAppMessage,
+        PhoneHistory, PurchaseOrder, QcReconciliation, ServiceHistory, ServiceTicket, Supervisor,
+        Technician, VendorProfile, VendorRateCard, WhatsAppMessage,
     },
     error::AppError,
 };
@@ -921,4 +921,159 @@ pub async fn create_technician(
         .fetch_one(pool)
         .await?;
     Ok(tech)
+}
+
+pub async fn record_phone_change(
+    pool: &SqlitePool,
+    entity_type: &str,
+    entity_id: &str,
+    old_phone: &str,
+    new_phone: &str,
+    changed_by: &str,
+) -> Result<(), AppError> {
+    if old_phone == new_phone {
+        return Ok(());
+    }
+    let id = format!("ph-{}", &Uuid::new_v4().to_string()[..8]);
+    let now = Utc::now().to_rfc3339();
+    sqlx::query(
+        r#"
+        INSERT INTO phone_history (id, entity_type, entity_id, old_phone, new_phone, changed_by, changed_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        "#,
+    )
+    .bind(&id)
+    .bind(entity_type)
+    .bind(entity_id)
+    .bind(old_phone)
+    .bind(new_phone)
+    .bind(changed_by)
+    .bind(&now)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn list_phone_history(
+    pool: &SqlitePool,
+    entity_type: &str,
+    entity_id: &str,
+) -> Result<Vec<PhoneHistory>, AppError> {
+    let rows = sqlx::query_as::<_, PhoneHistory>(
+        "SELECT * FROM phone_history WHERE entity_type = ? AND entity_id = ? ORDER BY changed_at DESC",
+    )
+    .bind(entity_type)
+    .bind(entity_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+pub async fn get_technician_by_id(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<Option<Technician>, AppError> {
+    let row = sqlx::query_as::<_, Technician>("SELECT * FROM technicians WHERE id = ?")
+        .bind(id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(row)
+}
+
+pub async fn update_technician(
+    pool: &SqlitePool,
+    id: &str,
+    name: Option<&str>,
+    phone: Option<&str>,
+    preferred_language: Option<&str>,
+    zone: Option<&str>,
+    skills_json: Option<&str>,
+) -> Result<Technician, AppError> {
+    let existing = get_technician_by_id(pool, id)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("Technician {id} not found")))?;
+
+    sqlx::query(
+        r#"
+        UPDATE technicians
+        SET name = ?, phone = ?, preferred_language = ?, zone = ?, skills_json = ?
+        WHERE id = ?
+        "#,
+    )
+    .bind(name.unwrap_or(&existing.name))
+    .bind(phone.unwrap_or(&existing.phone))
+    .bind(preferred_language.unwrap_or(&existing.preferred_language))
+    .bind(zone.unwrap_or(&existing.zone))
+    .bind(skills_json.unwrap_or(&existing.skills_json))
+    .bind(id)
+    .execute(pool)
+    .await?;
+
+    get_technician_by_id(pool, id)
+        .await?
+        .ok_or_else(|| AppError::Internal("Updated technician missing".into()))
+}
+
+pub async fn list_vendors(pool: &SqlitePool) -> Result<Vec<VendorProfile>, AppError> {
+    let rows = sqlx::query_as::<_, VendorProfile>(
+        r#"
+        SELECT vendor_id, MAX(vendor_name) AS vendor_name, MAX(vendor_phone) AS vendor_phone,
+               MAX(vendor_language) AS vendor_language, COUNT(*) AS sku_count
+        FROM vendor_rate_cards
+        GROUP BY vendor_id
+        ORDER BY vendor_name
+        "#,
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+pub async fn get_vendor_by_id(
+    pool: &SqlitePool,
+    vendor_id: &str,
+) -> Result<Option<VendorProfile>, AppError> {
+    let row = sqlx::query_as::<_, VendorProfile>(
+        r#"
+        SELECT vendor_id, MAX(vendor_name) AS vendor_name, MAX(vendor_phone) AS vendor_phone,
+               MAX(vendor_language) AS vendor_language, COUNT(*) AS sku_count
+        FROM vendor_rate_cards
+        WHERE vendor_id = ?
+        GROUP BY vendor_id
+        "#,
+    )
+    .bind(vendor_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row)
+}
+
+pub async fn update_vendor(
+    pool: &SqlitePool,
+    vendor_id: &str,
+    vendor_name: Option<&str>,
+    vendor_phone: Option<&str>,
+    vendor_language: Option<&str>,
+) -> Result<VendorProfile, AppError> {
+    let existing = get_vendor_by_id(pool, vendor_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("Vendor {vendor_id} not found")))?;
+
+    sqlx::query(
+        r#"
+        UPDATE vendor_rate_cards
+        SET vendor_name = ?, vendor_phone = ?, vendor_language = ?
+        WHERE vendor_id = ?
+        "#,
+    )
+    .bind(vendor_name.unwrap_or(&existing.vendor_name))
+    .bind(vendor_phone.unwrap_or(&existing.vendor_phone))
+    .bind(vendor_language.unwrap_or(&existing.vendor_language))
+    .bind(vendor_id)
+    .execute(pool)
+    .await?;
+
+    get_vendor_by_id(pool, vendor_id)
+        .await?
+        .ok_or_else(|| AppError::Internal("Updated vendor missing".into()))
 }

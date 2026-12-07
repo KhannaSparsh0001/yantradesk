@@ -38,13 +38,13 @@ pub async fn seed_if_empty(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     .execute(&mut *tx)
     .await?;
 
-    // 2. Customers (hi, mr, en)
+    // 2. Customers (hi, mr, en) - fail-safe non-routable demo numbers (+9100000...)
     let customers = [
         (
             "cust-001",
             "Rajesh Sharma",
             "Sahyadri Cold Storage Pvt Ltd",
-            "+919820011101",
+            "+910000011101",
             "hi",
             "Plot 14, MIDC Taloja, Navi Mumbai",
             150000.0,
@@ -54,7 +54,7 @@ pub async fn seed_if_empty(pool: &SqlitePool) -> Result<(), sqlx::Error> {
             "cust-002",
             "Sneha Kulkarni",
             "Deccan Precision Manufacturing",
-            "+919820022202",
+            "+910000011102",
             "mr",
             "Sector 7, Bhosari MIDC, Pune",
             200000.0,
@@ -64,7 +64,7 @@ pub async fn seed_if_empty(pool: &SqlitePool) -> Result<(), sqlx::Error> {
             "cust-003",
             "Arjun Nair",
             "Apex Logistics Hub",
-            "+919820033303",
+            "+910000011103",
             "en",
             "NH-48 Logistics Park, Bhiwandi",
             100000.0,
@@ -173,11 +173,11 @@ pub async fn seed_if_empty(pool: &SqlitePool) -> Result<(), sqlx::Error> {
         .await?;
     }
 
-    // 6. Technicians
+    // 6. Technicians (fail-safe non-routable demo numbers)
     let technicians = [
-        ("tech-001", "Suresh Patil", "+919830011101", "mr", r#"["Chiller","HVAC"]"#, "Navi Mumbai"),
-        ("tech-002", "Ramesh Yadav", "+919830022202", "hi", r#"["Chiller","DG_Set"]"#, "Pune"),
-        ("tech-003", "Imran Shaikh", "+919830033303", "hi", r#"["Chiller","Compressor"]"#, "Bhiwandi"),
+        ("tech-001", "Suresh Patil", "+910000022201", "mr", r#"["Chiller","HVAC"]"#, "Navi Mumbai"),
+        ("tech-002", "Ramesh Yadav", "+910000022202", "hi", r#"["Chiller","DG_Set"]"#, "Pune"),
+        ("tech-003", "Imran Shaikh", "+910000022203", "hi", r#"["Chiller","Compressor"]"#, "Bhiwandi"),
     ];
 
     for (id, name, phone, lang, skills, zone) in technicians {
@@ -223,12 +223,12 @@ pub async fn seed_if_empty(pool: &SqlitePool) -> Result<(), sqlx::Error> {
         .await?;
     }
 
-    // 8. Vendor Rate Cards
+    // 8. Vendor Rate Cards (fail-safe non-routable demo numbers)
     let rate_cards = [
-        ("rc-001", "vend-001", "Mahalaxmi Industrial Spares", "+919840011101", "hi", "SKU-RLY-440", 3100.0, 4),
-        ("rc-002", "vend-001", "Mahalaxmi Industrial Spares", "+919840011101", "hi", "SKU-CAP-220", 1100.0, 4),
-        ("rc-003", "vend-001", "Mahalaxmi Industrial Spares", "+919840011101", "hi", "SKU-GAS-R410", 6500.0, 6),
-        ("rc-004", "vend-002", "Pune Power Spares", "+919840022202", "mr", "SKU-FIL-105", 950.0, 6),
+        ("rc-001", "vend-001", "Mahalaxmi Industrial Spares", "+910000033301", "hi", "SKU-RLY-440", 3100.0, 4),
+        ("rc-002", "vend-001", "Mahalaxmi Industrial Spares", "+910000033301", "hi", "SKU-CAP-220", 1100.0, 4),
+        ("rc-003", "vend-001", "Mahalaxmi Industrial Spares", "+910000033301", "hi", "SKU-GAS-R410", 6500.0, 6),
+        ("rc-004", "vend-002", "Pune Power Spares", "+910000033302", "mr", "SKU-FIL-105", 950.0, 6),
     ];
 
     for (id, vid, vname, vphone, vlang, sku, rate, lead) in rate_cards {

@@ -45,11 +45,13 @@ import {
   ContractWithClauses,
   Customer,
   PartCatalogItem,
+  PhoneHistory,
   QcReconciliation,
   ServiceTicket,
   SupervisorInfo,
   Technician,
   TicketDetail,
+  VendorProfile,
 } from "@/lib/api";
 
 type Tab = "dashboard" | "tickets" | "qc" | "customers" | "contracts" | "inventory" | "audit";
@@ -81,12 +83,22 @@ export default function YantraDeskConsole() {
   const [contracts, setContracts] = useState<ContractWithClauses[]>([]);
   const [auditFeed, setAuditFeed] = useState<AuditLog[]>([]);
   const [technicians, setTechnicians] = useState<Technician[]>([]);
+  const [vendors, setVendors] = useState<VendorProfile[]>([]);
   const [parts, setParts] = useState<PartCatalogItem[]>([]);
 
   const [selectedTicket, setSelectedTicket] = useState<TicketDetail | null>(null);
   const [selectedCustomer, setSelectedCustomer] = useState<{
     customer: Customer;
     assets: Asset[];
+    phone_history: PhoneHistory[];
+  } | null>(null);
+  const [selectedTech, setSelectedTech] = useState<{
+    technician: Technician;
+    phone_history: PhoneHistory[];
+  } | null>(null);
+  const [selectedVendor, setSelectedVendor] = useState<{
+    vendor: VendorProfile;
+    phone_history: PhoneHistory[];
   } | null>(null);
 
   const [newCust, setNewCust] = useState({
@@ -120,6 +132,10 @@ export default function YantraDeskConsole() {
     skills: "Chiller, HVAC",
   });
   const [editCredit, setEditCredit] = useState("");
+  const [editCustPhone, setEditCustPhone] = useState("");
+  const [editCustLang, setEditCustLang] = useState("hi");
+  const [editTechForm, setEditTechForm] = useState({ phone: "", zone: "", preferred_language: "hi" });
+  const [editVendorForm, setEditVendorForm] = useState({ vendor_name: "", vendor_phone: "", vendor_language: "hi" });
 
   useEffect(() => {
     const saved = localStorage.getItem("yd_token");
@@ -144,13 +160,14 @@ export default function YantraDeskConsole() {
     if (!token) return;
     setLoading(true);
     try {
-      const [t, d, c, ct, a, tech, p] = await Promise.all([
+      const [t, d, c, ct, a, tech, vend, p] = await Promise.all([
         api.listTickets(token),
         api.listQcDisputes(token),
         api.listCustomers(token),
         api.listContracts(token),
         api.listAuditFeed(token),
         api.listTechnicians(token),
+        api.listVendors(token),
         api.listParts(token),
       ]);
       setTickets(t);
@@ -159,6 +176,7 @@ export default function YantraDeskConsole() {
       setContracts(ct);
       setAuditFeed(a);
       setTechnicians(tech);
+      setVendors(vend);
       setParts(p);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to sync data");
@@ -234,8 +252,40 @@ export default function YantraDeskConsole() {
       const detail = await api.getCustomer(token, id);
       setSelectedCustomer(detail);
       setEditCredit(String(detail.customer.credit_limit));
+      setEditCustPhone(detail.customer.phone);
+      setEditCustLang(detail.customer.preferred_language);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to load customer");
+    }
+  }
+
+  async function openTech(id: string) {
+    if (!token) return;
+    try {
+      const detail = await api.getTechnician(token, id);
+      setSelectedTech(detail);
+      setEditTechForm({
+        phone: detail.technician.phone,
+        zone: detail.technician.zone,
+        preferred_language: detail.technician.preferred_language,
+      });
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to load technician");
+    }
+  }
+
+  async function openVendor(id: string) {
+    if (!token) return;
+    try {
+      const detail = await api.getVendor(token, id);
+      setSelectedVendor(detail);
+      setEditVendorForm({
+        vendor_name: detail.vendor.vendor_name,
+        vendor_phone: detail.vendor.vendor_phone,
+        vendor_language: detail.vendor.vendor_language,
+      });
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to load vendor");
     }
   }
 
@@ -262,18 +312,46 @@ export default function YantraDeskConsole() {
     }
   }
 
-  async function handleUpdateCredit(e: React.FormEvent) {
+  async function handleUpdateCustomerProfile(e: React.FormEvent) {
     e.preventDefault();
     if (!token || !selectedCustomer) return;
     try {
       await api.updateCustomer(token, selectedCustomer.customer.id, {
         credit_limit: Number(editCredit) || 0,
+        phone: editCustPhone,
+        preferred_language: editCustLang,
       });
-      toast.success("Credit limit updated & logged to audit_logs");
+      toast.success("Customer profile updated & phone history preserved");
       await openCustomer(selectedCustomer.customer.id);
       await refreshAll();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Update failed");
+    }
+  }
+
+  async function handleUpdateTech(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !selectedTech) return;
+    try {
+      await api.updateTechnician(token, selectedTech.technician.id, editTechForm);
+      toast.success("Technician updated & phone history preserved");
+      await openTech(selectedTech.technician.id);
+      await refreshAll();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Update technician failed");
+    }
+  }
+
+  async function handleUpdateVendor(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !selectedVendor) return;
+    try {
+      await api.updateVendor(token, selectedVendor.vendor.vendor_id, editVendorForm);
+      toast.success("Vendor updated & phone history preserved");
+      await openVendor(selectedVendor.vendor.vendor_id);
+      await refreshAll();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Update vendor failed");
     }
   }
 
@@ -755,17 +833,49 @@ export default function YantraDeskConsole() {
                 </CardHeader>
                 <CardContent className="p-0 divide-y divide-slate-200 dark:divide-slate-800/80">
                   {technicians.map((t) => (
-                    <div key={t.id} className="p-4 text-xs space-y-1">
-                      <div className="font-semibold text-sm text-slate-900 dark:text-white">
-                        {t.name}{" "}
-                        <span className="text-slate-400 font-normal">
-                          ({t.zone})
-                        </span>
+                    <div key={t.id} className="p-4 text-xs flex items-center justify-between gap-2">
+                      <div className="space-y-1">
+                        <div className="font-semibold text-sm text-slate-900 dark:text-white">
+                          {t.name}{" "}
+                          <span className="text-slate-400 font-normal">
+                            ({t.zone})
+                          </span>
+                        </div>
+                        <div className="text-slate-500 dark:text-slate-400">
+                          {t.phone} · Lang: {t.preferred_language.toUpperCase()} ·
+                          Skills: {t.skills_json}
+                        </div>
                       </div>
-                      <div className="text-slate-500 dark:text-slate-400">
-                        {t.phone} · Lang: {t.preferred_language.toUpperCase()} ·
-                        Skills: {t.skills_json}
+                      <Button variant="secondary" size="sm" onClick={() => openTech(t.id)}>
+                        Edit
+                      </Button>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Spare-Parts Vendors ({vendors.length})</CardTitle>
+                </CardHeader>
+                <CardContent className="p-0 divide-y divide-slate-200 dark:divide-slate-800/80">
+                  {vendors.map((v) => (
+                    <div key={v.vendor_id} className="p-4 text-xs flex items-center justify-between gap-2">
+                      <div className="space-y-1">
+                        <div className="font-semibold text-sm text-slate-900 dark:text-white">
+                          {v.vendor_name}{" "}
+                          <span className="text-slate-400 font-mono font-normal">
+                            ({v.vendor_id})
+                          </span>
+                        </div>
+                        <div className="text-slate-500 dark:text-slate-400">
+                          {v.vendor_phone} · Lang: {v.vendor_language.toUpperCase()} ·{" "}
+                          {v.sku_count} SKU(s)
+                        </div>
                       </div>
+                      <Button variant="secondary" size="sm" onClick={() => openVendor(v.vendor_id)}>
+                        Edit
+                      </Button>
                     </div>
                   ))}
                 </CardContent>
@@ -1001,17 +1111,62 @@ export default function YantraDeskConsole() {
           {selectedCustomer && (
             <>
               <DialogTitle>{selectedCustomer.customer.company_name}</DialogTitle>
-              <form onSubmit={handleUpdateCredit} className="flex gap-2 items-end">
-                <label className="text-xs font-medium text-slate-600 dark:text-slate-300 flex-1 space-y-1">
-                  <span>Credit Limit (INR)</span>
-                  <Input
-                    type="number"
-                    value={editCredit}
-                    onChange={(e) => setEditCredit(e.target.value)}
-                  />
-                </label>
-                <Button type="submit">Save Credit Limit</Button>
+              <form onSubmit={handleUpdateCustomerProfile} className="space-y-3">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="text-xs font-medium text-slate-600 dark:text-slate-300 space-y-1">
+                    <span>WhatsApp Phone</span>
+                    <Input
+                      value={editCustPhone}
+                      onChange={(e) => setEditCustPhone(e.target.value)}
+                      required
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-slate-600 dark:text-slate-300 space-y-1">
+                    <span>Language</span>
+                    <select
+                      value={editCustLang}
+                      onChange={(e) => setEditCustLang(e.target.value)}
+                      className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                    >
+                      <option value="hi">Hindi (hi)</option>
+                      <option value="mr">Marathi (mr)</option>
+                      <option value="en">English (en)</option>
+                    </select>
+                  </label>
+                </div>
+                <div className="flex gap-2 items-end">
+                  <label className="text-xs font-medium text-slate-600 dark:text-slate-300 flex-1 space-y-1">
+                    <span>Credit Limit (INR)</span>
+                    <Input
+                      type="number"
+                      value={editCredit}
+                      onChange={(e) => setEditCredit(e.target.value)}
+                    />
+                  </label>
+                  <Button type="submit">Save Profile</Button>
+                </div>
               </form>
+
+              {selectedCustomer.phone_history.length > 0 && (
+                <div className="space-y-1.5">
+                  <h4 className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
+                    Previous Numbers ({selectedCustomer.phone_history.length})
+                  </h4>
+                  {selectedCustomer.phone_history.map((ph) => (
+                    <div
+                      key={ph.id}
+                      className="text-xs px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 dark:bg-slate-950 dark:border-slate-800 flex justify-between"
+                    >
+                      <span className="font-mono text-slate-600 dark:text-slate-400">
+                        {ph.old_phone} → {ph.new_phone}
+                      </span>
+                      <span className="text-slate-400">
+                        {new Date(ph.changed_at).toLocaleDateString()}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <div className="space-y-2">
                 <h4 className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
@@ -1073,6 +1228,158 @@ export default function YantraDeskConsole() {
                   + Attach Asset
                 </Button>
               </form>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Technician Edit Modal */}
+      <Dialog
+        open={!!selectedTech}
+        onOpenChange={(open) => !open && setSelectedTech(null)}
+      >
+        <DialogContent className="space-y-4">
+          {selectedTech && (
+            <>
+              <DialogTitle>Edit Technician: {selectedTech.technician.name}</DialogTitle>
+              <form onSubmit={handleUpdateTech} className="space-y-3">
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 space-y-1">
+                  <span>WhatsApp Phone</span>
+                  <Input
+                    value={editTechForm.phone}
+                    onChange={(e) =>
+                      setEditTechForm({ ...editTechForm, phone: e.target.value })
+                    }
+                    required
+                  />
+                </label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="text-xs font-medium text-slate-600 dark:text-slate-300 space-y-1">
+                    <span>Zone</span>
+                    <Input
+                      value={editTechForm.zone}
+                      onChange={(e) =>
+                        setEditTechForm({ ...editTechForm, zone: e.target.value })
+                      }
+                      required
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-slate-600 dark:text-slate-300 space-y-1">
+                    <span>Language</span>
+                    <select
+                      value={editTechForm.preferred_language}
+                      onChange={(e) =>
+                        setEditTechForm({
+                          ...editTechForm,
+                          preferred_language: e.target.value,
+                        })
+                      }
+                      className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                    >
+                      <option value="hi">Hindi (hi)</option>
+                      <option value="mr">Marathi (mr)</option>
+                      <option value="en">English (en)</option>
+                    </select>
+                  </label>
+                </div>
+                <Button type="submit" className="w-full">
+                  Save Technician Profile
+                </Button>
+              </form>
+              {selectedTech.phone_history.length > 0 && (
+                <div className="space-y-1.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+                  <h4 className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
+                    Previous Numbers
+                  </h4>
+                  {selectedTech.phone_history.map((ph) => (
+                    <div
+                      key={ph.id}
+                      className="text-xs px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 dark:bg-slate-950 dark:border-slate-800 font-mono text-slate-600 dark:text-slate-400"
+                    >
+                      {ph.old_phone} → {ph.new_phone}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Vendor Edit Modal */}
+      <Dialog
+        open={!!selectedVendor}
+        onOpenChange={(open) => !open && setSelectedVendor(null)}
+      >
+        <DialogContent className="space-y-4">
+          {selectedVendor && (
+            <>
+              <DialogTitle>Edit Vendor: {selectedVendor.vendor.vendor_name}</DialogTitle>
+              <form onSubmit={handleUpdateVendor} className="space-y-3">
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 space-y-1">
+                  <span>Vendor Name</span>
+                  <Input
+                    value={editVendorForm.vendor_name}
+                    onChange={(e) =>
+                      setEditVendorForm({
+                        ...editVendorForm,
+                        vendor_name: e.target.value,
+                      })
+                    }
+                    required
+                  />
+                </label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="text-xs font-medium text-slate-600 dark:text-slate-300 space-y-1">
+                    <span>WhatsApp Phone</span>
+                    <Input
+                      value={editVendorForm.vendor_phone}
+                      onChange={(e) =>
+                        setEditVendorForm({
+                          ...editVendorForm,
+                          vendor_phone: e.target.value,
+                        })
+                      }
+                      required
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-slate-600 dark:text-slate-300 space-y-1">
+                    <span>Language</span>
+                    <select
+                      value={editVendorForm.vendor_language}
+                      onChange={(e) =>
+                        setEditVendorForm({
+                          ...editVendorForm,
+                          vendor_language: e.target.value,
+                        })
+                      }
+                      className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                    >
+                      <option value="hi">Hindi (hi)</option>
+                      <option value="mr">Marathi (mr)</option>
+                      <option value="en">English (en)</option>
+                    </select>
+                  </label>
+                </div>
+                <Button type="submit" className="w-full">
+                  Save Vendor Profile
+                </Button>
+              </form>
+              {selectedVendor.phone_history.length > 0 && (
+                <div className="space-y-1.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+                  <h4 className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
+                    Previous Numbers
+                  </h4>
+                  {selectedVendor.phone_history.map((ph) => (
+                    <div
+                      key={ph.id}
+                      className="text-xs px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 dark:bg-slate-950 dark:border-slate-800 font-mono text-slate-600 dark:text-slate-400"
+                    >
+                      {ph.old_phone} → {ph.new_phone}
+                    </div>
+                  ))}
+                </div>
+              )}
             </>
           )}
         </DialogContent>
