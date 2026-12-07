@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import http from "node:http";
 import makeWASocket, {
   Browsers,
@@ -60,13 +61,16 @@ async function startBridge() {
     } else if (connection === "close") {
       const statusCode = lastDisconnect?.error?.output?.statusCode;
       const errMsg = lastDisconnect?.error?.message || "unknown";
-      const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
-      console.warn(
-        `WhatsApp connection closed (code=${statusCode}, err=${errMsg}). Reconnect: ${shouldReconnect}`
-      );
-      if (shouldReconnect) {
-        setTimeout(startBridge, 3000);
+      if (statusCode === DisconnectReason.loggedOut) {
+        console.warn("Session logged out (401). Clearing auth_info and generating fresh QR...");
+        fs.rmSync("./auth_info", { recursive: true, force: true });
+        setTimeout(startBridge, 1500);
+        return;
       }
+      console.warn(
+        `WhatsApp connection closed (code=${statusCode}, err=${errMsg}). Reconnecting...`
+      );
+      setTimeout(startBridge, 3000);
     }
   });
 

@@ -13,12 +13,19 @@ use std::{net::SocketAddr, sync::Arc};
 
 use axum::{
     extract::State,
+    http::{
+        header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE},
+        Method,
+    },
     routing::{get, post},
     Json, Router,
 };
 use serde_json::{json, Value};
 use sqlx::SqlitePool;
-use tower_http::{cors::CorsLayer, trace::TraceLayer};
+use tower_http::{
+    cors::{Any, CorsLayer},
+    trace::TraceLayer,
+};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use crate::{config::AppConfig, llm::client::LlmClient, sie::client::SieClient};
@@ -38,7 +45,7 @@ async fn main() {
     tracing_subscriber::registry()
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "yantradesk=debug,tower_http=debug".into()),
+                .unwrap_or_else(|_| "yantradesk=info,tower_http=warn".into()),
         )
         .with(tracing_subscriber::fmt::layer())
         .init();
@@ -68,6 +75,11 @@ async fn main() {
         sie,
         llm,
     };
+
+    let cors = CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods([Method::GET, Method::POST, Method::PATCH, Method::DELETE, Method::OPTIONS])
+        .allow_headers([AUTHORIZATION, CONTENT_TYPE, ACCEPT]);
 
     let app = Router::new()
         .route("/health", get(health_check))
@@ -104,7 +116,7 @@ async fn main() {
             "/webhooks/whatsapp",
             get(whatsapp::inbound::verify_meta_webhook).post(whatsapp::inbound::handle_meta_webhook),
         )
-        .layer(CorsLayer::permissive())
+        .layer(cors)
         .layer(TraceLayer::new_for_http())
         .with_state(state);
 

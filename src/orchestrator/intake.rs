@@ -232,11 +232,20 @@ pub async fn process_customer_message(
         customer.outstanding_balance,
     );
 
-    // Match qualified technician
+    // Match qualified technician (prefer same zone + matching skill)
     let technicians = repo::list_technicians(&state.db).await?;
+    let addr_lower = customer.site_address.to_lowercase();
     let chosen_tech = technicians
         .iter()
-        .find(|t| t.skills_json.contains(&asset.equipment_type))
+        .find(|t| {
+            t.skills_json.contains(&asset.equipment_type)
+                && addr_lower.contains(&t.zone.to_lowercase())
+        })
+        .or_else(|| {
+            technicians
+                .iter()
+                .find(|t| t.skills_json.contains(&asset.equipment_type))
+        })
         .or_else(|| technicians.first());
 
     let ticket_status = if cost_res.requires_human_approval {

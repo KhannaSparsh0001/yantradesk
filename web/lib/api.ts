@@ -161,6 +161,12 @@ async function apiFetch<T>(
   }
 
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  if (res.status === 401 && token) {
+    localStorage.removeItem("yd_token");
+    localStorage.removeItem("yd_sup");
+    window.location.reload();
+    throw new Error("Session expired, please sign in again");
+  }
   if (!res.ok) {
     const body = await res.text();
     throw new Error(body || `HTTP ${res.status}`);
