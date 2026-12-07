@@ -15,3 +15,4 @@ sie-model.md
 
 docs/*
 !docs/workflow.md
+!docs/testing-playbook.md

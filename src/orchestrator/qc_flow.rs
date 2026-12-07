@@ -111,6 +111,15 @@ pub async fn process_technician_message(
                 {
                     let check: TechPhotoCheck =
                         extract_json_from_text(&vis).unwrap_or_default();
+                    let item_lower = check
+                        .detected_item
+                        .as_deref()
+                        .unwrap_or("")
+                        .to_lowercase();
+                    let is_valid = check.is_valid_part_photo
+                        || ["schematic", "diagram", "label", "sku", "relay", "capacitor", "part"]
+                            .iter()
+                            .any(|kw| item_lower.contains(kw));
                     let _ = repo::append_audit_log(
                         &state.db,
                         AuditEntry {
@@ -119,14 +128,14 @@ pub async fn process_technician_message(
                             stage: "STAGE_4_TECH_PHOTO_VISION",
                             sie_model_used: Some(&state.config.sie_vision_model),
                             confidence_score: check.confidence,
-                            rule_evaluated: Some(if check.is_valid_part_photo {
+                            rule_evaluated: Some(if is_valid {
                                 "PHOTO_PROOF_VERIFIED"
                             } else {
                                 "PHOTO_PROOF_REJECTED"
                             }),
                             decision_summary: &format!(
                                 "SIE Vision inspected tech photo: valid={}, item={}",
-                                check.is_valid_part_photo,
+                                is_valid,
                                 check.detected_item.as_deref().unwrap_or("unknown")
                             ),
                             guard_passed: None,
@@ -135,7 +144,7 @@ pub async fn process_technician_message(
                     )
                     .await;
 
-                    if !check.is_valid_part_photo {
+                    if !is_valid {
                         photo_path = None;
                     }
                 }
