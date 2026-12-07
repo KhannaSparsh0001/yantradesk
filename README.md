@@ -31,6 +31,19 @@
 
 ---
 
+## SIE Models Used & What Each Does
+
+| SIE Serverless Model ID | Endpoint | Role in YantraDesk |
+| :--- | :--- | :--- |
+| `openai/whisper-large-v3-turbo` | `POST /v1/audio/transcriptions` | Transcribes customer & technician WhatsApp voice notes (`.ogg`) in Hindi, Hinglish, Marathi, and English. |
+| `Qwen/Qwen3.5-4B` | `POST /v1/chat/completions` | Multimodal vision understanding to read equipment serial-number plates (`CH-9082`) and assess visible fault/part photos with OCR confidence. |
+| `docling` | `POST /v1/extract/docling` | Converts PDF Annual Maintenance Contracts (AMCs) and vendor PDF invoices into structured Markdown/text. |
+| `BAAI/bge-m3` | `POST /v1/encode/BAAI%2Fbge-m3` | Generates multilingual dense embeddings when indexing AMC clauses and equipment manuals. |
+| `Qwen/Qwen3-Reranker-0.6B` | `POST /v1/score/Qwen%2FQwen3-Reranker-0.6B` | Reranks colloquial Indian part descriptions (*"overload relay jal gaya"*) against the spare-parts catalog to return canonical SKUs with confidence scores. |
+| `Qwen/Qwen3Guard-Gen-4B` | `POST /v1/chat/completions` | Mandatory safety guardrail verifying every outbound WhatsApp reply (`PASS` / `BLOCK`) before dispatch. |
+
+---
+
 ## Why Rust (Instead of Python/Node, Despite Python/TS-Only SIE SDKs)
 
 1. **Compile-Time Financial & State-Machine Safety:** YantraDesk handles real money—AMC voiding, cost splitting, supplier POs, and 3-way invoice holds. Modeling `TicketStatus`, `WarrantyDecision`, and `QcStatus` as strict Rust `enum`s with `sqlx` SQLite persistence prevents runtime type drift or accidental bypasses of the `AWAITING_APPROVAL` and `SIE Guard` gates.
