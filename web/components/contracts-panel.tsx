@@ -93,7 +93,7 @@ export function ContractsPanel({
         </CardHeader>
         <CardContent>
           <form onSubmit={handleIngest} className="space-y-3">
-            <label className="block text-xs text-slate-300">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
               Target Contract
               <select
                 value={selectedId}
@@ -107,7 +107,7 @@ export function ContractsPanel({
                 ))}
               </select>
             </label>
-            <label className="block text-xs text-slate-300">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
               Contract Clauses / Text
               <textarea
                 rows={6}

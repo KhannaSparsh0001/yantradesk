@@ -573,7 +573,7 @@ export default function YantraDeskConsole() {
                     )}
                     {tickets.map((t) => (
                       <TableRow key={t.id}>
-                        <TableCell className="font-mono text-xs text-amber-300">
+                        <TableCell className="font-mono text-xs font-semibold text-amber-700 dark:text-amber-300">
                           {t.id}
                         </TableCell>
                         <TableCell>
@@ -588,7 +588,7 @@ export default function YantraDeskConsole() {
                             {t.severity}
                           </Badge>
                         </TableCell>
-                        <TableCell className="text-xs text-slate-300">
+                        <TableCell className="text-xs font-medium text-slate-700 dark:text-slate-300">
                           {t.warranty_decision || "—"}
                         </TableCell>
                         <TableCell>

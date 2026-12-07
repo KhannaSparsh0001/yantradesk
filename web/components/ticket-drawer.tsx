@@ -76,17 +76,19 @@ export function TicketDrawer({
 
         {/* QC Summary if present */}
         {qc && (
-          <div className="p-4 rounded-xl border border-rose-500/30 bg-rose-950/10 space-y-1.5">
+          <div className="p-4 rounded-xl border border-rose-300 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-950/10 space-y-1.5">
             <div className="flex justify-between items-center text-xs">
-              <span className="font-semibold text-rose-300">
+              <span className="font-semibold text-rose-700 dark:text-rose-300">
                 3-Way QC: {qc.qc_status}
               </span>
-              <span className="font-mono text-rose-200">
+              <span className="font-mono font-semibold text-rose-800 dark:text-rose-200">
                 Discrepancy ₹{qc.discrepancy_amount.toLocaleString()}
               </span>
             </div>
             {qc.payment_hold_reason && (
-              <p className="text-xs text-slate-300">{qc.payment_hold_reason}</p>
+              <p className="text-xs text-slate-700 dark:text-slate-300">
+                {qc.payment_hold_reason}
+              </p>
             )}
           </div>
         )}

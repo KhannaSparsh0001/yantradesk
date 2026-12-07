@@ -55,10 +55,12 @@ export function ConfidenceBar({ score }: { score: number | null }) {
 
   return (
     <div className="flex items-center gap-2">
-      <div className="h-1.5 w-16 rounded-full bg-slate-800 overflow-hidden">
+      <div className="h-1.5 w-16 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
         <div className={`h-full ${color}`} style={{ width: `${pct}%` }} />
       </div>
-      <span className="font-mono text-[11px] text-slate-300">{score.toFixed(2)}</span>
+      <span className="font-mono text-[11px] font-medium text-slate-700 dark:text-slate-300">
+        {score.toFixed(2)}
+      </span>
     </div>
   );
 }

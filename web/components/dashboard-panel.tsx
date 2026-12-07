@@ -102,7 +102,7 @@ export function DashboardPanel({
                 >
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-sm text-amber-600 dark:text-amber-300">
+                      <span className="font-mono text-sm font-semibold text-amber-700 dark:text-amber-300">
                         {t.id}
                       </span>
                       <StatusBadge status={t.status} />

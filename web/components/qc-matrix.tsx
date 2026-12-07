@@ -62,11 +62,13 @@ export function QcMatrix({
           <Card key={d.id} className="border-rose-500/35">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
               <div className="space-y-0.5">
-                <CardTitle className="flex items-center gap-2 font-mono text-amber-300">
-                  <AlertTriangle className="w-4 h-4 text-rose-400" />
+                <CardTitle className="flex items-center gap-2 font-mono text-amber-700 dark:text-amber-300">
+                  <AlertTriangle className="w-4 h-4 text-rose-500 dark:text-rose-400" />
                   Ticket {d.ticket_id} · Invoice {d.vendor_invoice_no || "Pending"}
                 </CardTitle>
-                <p className="text-xs text-rose-200/90">{d.payment_hold_reason}</p>
+                <p className="text-xs text-rose-700 dark:text-rose-200/90">
+                  {d.payment_hold_reason}
+                </p>
               </div>
               <div className="flex items-center gap-2">
                 <Badge variant={d.old_part_photo_path ? "emerald" : "rose"}>
@@ -100,14 +102,16 @@ export function QcMatrix({
 
                     return (
                       <TableRow key={sku}>
-                        <TableCell className="font-mono text-xs text-amber-300">
+                        <TableCell className="font-mono text-xs font-semibold text-amber-700 dark:text-amber-300">
                           {sku}
                         </TableCell>
-                        <TableCell className="text-xs">{appQ}</TableCell>
-                        <TableCell className="text-xs">{techQ}</TableCell>
+                        <TableCell className="text-xs text-slate-800 dark:text-slate-200">{appQ}</TableCell>
+                        <TableCell className="text-xs text-slate-800 dark:text-slate-200">{techQ}</TableCell>
                         <TableCell
                           className={`text-xs font-semibold ${
-                            qtyBad ? "text-rose-400" : "text-slate-200"
+                            qtyBad
+                              ? "text-rose-600 dark:text-rose-400"
+                              : "text-slate-800 dark:text-slate-200"
                           }`}
                         >
                           {billQ}
