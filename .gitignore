@@ -13,4 +13,5 @@ bridge/auth_info/
 sie.md
 sie-model.md
 
-docs/
+docs/*
+!docs/workflow.md

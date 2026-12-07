@@ -27,7 +27,7 @@
 * **Backend:** Rust (`axum`, `tokio`, `sqlx` + SQLite, `reqwest`, `serde`, `argon2`, `jsonwebtoken`, `hmac` + `sha2`)
 * **AI & Intelligence:** Superlinked Intelligence Engine (**SIE Serverless** — Audio Transcription, Image Understanding, Doc-to-Markdown, Structured Extraction, Embeddings & Reranking, Classification/Decision, Translation, Guard) + Frontier LLM (Gemini) for multi-clause reasoning
 * **Messaging:** Live WhatsApp via **Baileys WebSocket QR Bridge** (zero Meta account required) + full **Meta WhatsApp Cloud API** webhook support (`GET/POST /webhooks/whatsapp`)
-* **Admin / Supervisor Console:** Next.js + TypeScript + Tailwind CSS + `shadcn/ui` (Operations Dashboard, Light/Dark Theme, HITL Approvals, 3-Way QC Matrix, Customer/Asset CRUD, AMC Contracts, Live Agent Audit Telemetry)
+* **Admin / Supervisor Console:** Next.js + TypeScript + Tailwind CSS + `shadcn/ui` (Operations Dashboard, Light/Dark Theme, HITL Approvals, 3-Way QC Matrix, Customer/Tech/Vendor Profile CRUD + `phone_history`, Create Digital AMC with Required Signed PDF, Custom Parts/Equipment, Live Agent Audit Telemetry)
 
 ---
 
@@ -115,9 +115,10 @@
 ## Repository Structure
 
 * `src/` — Rust `axum` backend (`auth/`, `api/`, `db/`, `orchestrator/`, `rules/`, `sie/`, `llm/`, `whatsapp/`)
-* `migrations/` — SQLite `sqlx` schema (15 relational tables + audit ledger)
+* `migrations/` — SQLite `sqlx` schema (16 relational tables including `phone_history` & `audit_logs`)
 * `web/` — Next.js + Tailwind Supervisor & Admin Operations Console
 * `bridge/` — Zero-account Baileys WhatsApp WebSocket QR bridge
+* `docs/workflow.md` — End-to-end operational & agentic workflow diagram
 * `scripts/verify_5_cases.ps1` — Automated 5-case verification runner
 
 ---
