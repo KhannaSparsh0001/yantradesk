@@ -108,10 +108,11 @@
    ```
 
    Scan the QR code in the terminal with WhatsApp (**Linked Devices → Link a Device**).
-6. **Run the 5-Case End-to-End Verification Script:**
+6. **Run the Automated End-to-End Verification Scripts:**
 
    ```powershell
    .\scripts\verify_5_cases.ps1
+   .\scripts\verify_level_6_and_7.ps1
    ```
 
 ---
@@ -136,6 +137,7 @@
 * `bridge/` — Zero-account Baileys WhatsApp WebSocket QR bridge
 * `docs/workflow.md` — End-to-end operational & agentic workflow diagram
 * `scripts/verify_5_cases.ps1` — Automated 5-case verification runner
+* `scripts/verify_level_6_and_7.ps1` — Automated SIE model checks, Digital AMC PDF gate, and clean QC closure runner
 
 ---
 

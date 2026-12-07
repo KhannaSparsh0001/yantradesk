@@ -30,8 +30,8 @@ flowchart TD
 ## 2. Workflows by User Role
 
 ### A. Operations Supervisor (`http://localhost:3000`)
-1. **Digital AMC Onboarding:** Creates a digital AMC contract with Customer, Contract No, SLA hours, SLA penalty ₹/hr, PM interval, and **required signed PDF hard copy**. Rust validates the `%PDF-` file, parses it via **SIE `docling`**, rejects non-AMC PDFs, stores the hard copy in `./storage/contracts/`, and indexes clauses with **`BAAI/bge-m3`**.
-2. **Profile & Phone Management:** Creates/edits B2B Customers (and attaches custom Equipment Types like `Chiller`, `Boiler`, `CNC`), Technicians, Spare Parts + Rate Cards, and Vendors. Every phone-number change is preserved in `phone_history`.
+1. **Digital AMC Onboarding:** Creates a digital AMC contract with Customer, Contract No, SLA hours, SLA penalty ₹/hr, PM interval, and **required signed PDF hard copy** (up to 25 MB via `POST /contracts`). Rust validates the `%PDF-` header, parses it via **SIE `docling`**, rejects non-AMC PDFs (`400`), stores the hard copy in `./storage/contracts/`, and indexes clauses with **`BAAI/bge-m3`**.
+2. **Profile & Phone Management:** Creates/edits B2B Customers (and attaches custom Equipment Types like `Chiller`, `Boiler`, `CNC`), Technicians, Spare Parts + Rate Cards, and **custom Spare-Parts Vendors (`POST /vendors` + contracted SKU rate card)**. Every phone-number change is preserved in `phone_history`.
 3. **HITL Financial Approvals:** Reviews `AWAITING_APPROVAL` tickets (showing AMC rules, PM history, and `OEM / AMC / Customer` cost split) and clicks **Approve** or **Reject**.
 4. **3-Way QC & Telemetry:** Inspects `BILL_DISPUTED` discrepancies in the **3-Way QC Matrix** and audits every SIE model call + Guard verdict in the **Live Agent Feed**.
 
@@ -50,5 +50,6 @@ flowchart TD
 ---
 
 ## 3. Fail-Safe Phone & Safe Delivery Architecture
-* Seeded demo records use guaranteed non-routable `+9100000...` numbers so automated tests (`scripts/verify_5_cases.ps1`) never contact real external numbers.
+* Seeded demo records use guaranteed non-routable `+9100000...` numbers so automated tests (`scripts/verify_5_cases.ps1`, `scripts/verify_level_6_and_7.ps1`) never contact real external numbers.
+* Setting `WHATSAPP_ALLOWED_NUMBERS` in `.env` enforces a strict outbound whitelist so live Baileys/Meta deliveries can never reach unapproved numbers during testing.
 * To demo live on WhatsApp, the Supervisor edits a Customer/Technician/Vendor phone number in the Admin Console (old numbers are preserved in `phone_history`), and live replies flow immediately via Baileys.
