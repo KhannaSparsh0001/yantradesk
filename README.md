@@ -27,12 +27,12 @@
 * **Multimodal WhatsApp Intake (Multilingual):** Processes Hindi, Hinglish, Marathi, and English text, `.ogg` voice notes (`openai/whisper-large-v3-turbo`), blurry serial-plate & fault photos (`Qwen/Qwen3.5-4B`), and PDF vendor bills (`docling`) across **Customers**, **Technicians**, and **Vendors**.
 * **Colloquial Spare-Part Fuzzy Matching:** Uses `Qwen/Qwen3-Reranker-0.6B` to map local field descriptions (*"outdoor ka overload relay jal gaya"*) to canonical spare-part SKUs with confidence scores.
 * **Ambiguity Gate (No Guessing):** Automatically detects multi-asset customer sites when a serial number is unclear, sets `NEEDS_CLARIFICATION`, and asks the customer in their own language instead of dispatching to the wrong machine.
-* **Digital AMC Creation & Non-AMC PDF Rejection Gate:** Supervisors create **Digital AMCs** with a **required signed hard-copy PDF** (`POST /amc-contracts`), backed by `docling` extraction, `BAAI/bge-m3` clause indexing, and a strict validation gate (`422`) that rejects unrelated PDFs (invoices, resumes, random docs).
+* **Digital AMC Creation & Non-AMC PDF Rejection Gate:** Supervisors create **Digital AMCs** with a **required signed hard-copy PDF** (`POST /contracts`, up to 25 MB), backed by `docling` extraction, `BAAI/bge-m3` clause indexing, and a strict validation gate (`400`) that rejects unrelated PDFs (invoices, certificates, resumes) before polluting the index.
 * **Deterministic Warranty & Cost-Split Engine:** Evaluates AMC exclusion clauses, flags overdue Preventive Maintenance (`VOID_PM_SKIPPED`), catches 30-day repeat-fault callbacks (`REPEAT_FAULT_CALLBACK`) to prevent double-billing, and computes exact `OEM vs. AMC vs. Customer` cost splits.
 * **Human-in-the-Loop (HITL) Financial Pause:** Holds out-of-warranty or high-value financial commitments in `AWAITING_APPROVAL` until a human supervisor explicitly clicks **Approve** or **Reject** in the Admin Console.
 * **3-Way Quality Control & Vendor Overbilling Prevention:** Reconciles **Approved Parts ↔ Technician Consumed Proof (voice + old-part photo) ↔ Vendor Invoice vs. Contracted Rate Card**, automatically flagging `BILL_DISPUTED`, blocking inflated payouts, and dispatching Guarded dispute notices.
 * **Mandatory Outbound Safety Guardrail:** Every outbound WhatsApp reply passes through `Qwen/Qwen3Guard-Gen-4B` (`PASS`/`BLOCK`) before dispatch.
-* **Full-Stack Supervisor & Admin Console (`web/`):** Includes a Light/Dark Operations Dashboard, Tickets & Approvals with an **Inspect** slide-over drawer (WhatsApp thread + SIE timeline + Guard badges), 3-Way QC Matrix, Customers & Assets, Techs & Parts, Vendor Profiles, Digital AMC Contracts, and a Live Agent Audit Feed.
+* **Full-Stack Supervisor & Admin Console (`web/`):** Includes a Light/Dark Operations Dashboard, Tickets & Approvals with an **Inspect** slide-over drawer (WhatsApp thread + SIE timeline + Guard badges), 3-Way QC Matrix, Customers & Assets, segmented **Techs, Vendors (`POST /vendors`) & Spare Parts** tabs, Digital AMC Contracts, Live Agent Audit Feed, **AI Model & API** runtime configuration, and an interactive dual-cutout **Guided Tour**.
 * **Fail-Safe Phone Numbers & `phone_history` Audit Trail:** Ships with non-routable fail-safe demo numbers across Customer, Technician, and Vendor profiles; supervisors can update numbers in the UI for live testing/production while automatically preserving prior numbers in `phone_history`.
 * **Dual WhatsApp Transport & Immutable Audit Ledger:** Supports both zero-account **Baileys WebSocket QR Bridge** (`bridge/`) and **Meta WhatsApp Cloud API** (`GET/POST /webhooks/whatsapp`) with `wamid` deduplication, `SHA-256` media hashing, and full `audit_logs` traceability.
 
@@ -41,9 +41,9 @@
 ## Tech Stack
 
 * **Backend:** Rust (`axum`, `tokio`, `sqlx` + SQLite, `reqwest`, `serde`, `argon2`, `jsonwebtoken`, `hmac` + `sha2`)
-* **AI & Intelligence:** Superlinked Intelligence Engine (**SIE Serverless** — Audio Transcription, Image Understanding, Doc-to-Markdown, Structured Extraction, Embeddings & Reranking, Classification/Decision, Translation, Guard) + Frontier LLM (Gemini) for multi-clause reasoning
+* **AI & Intelligence:** Superlinked Intelligence Engine (**SIE Serverless** — Audio Transcription, Image Understanding, Doc-to-Markdown, Embeddings & Reranking, Guard) + Configurable OpenAI-Compatible Reasoning LLM (Gemini, OpenAI, Groq, OpenRouter — hot-swappable live via `GET/PATCH /settings/ai`)
 * **Messaging:** Live WhatsApp via **Baileys WebSocket QR Bridge** (zero Meta account required) + full **Meta WhatsApp Cloud API** webhook support (`GET/POST /webhooks/whatsapp`)
-* **Admin / Supervisor Console:** Next.js + TypeScript + Tailwind CSS + `shadcn/ui` (Operations Dashboard, Light/Dark Theme, HITL Approvals, 3-Way QC Matrix, Customer/Tech/Vendor Profile CRUD + `phone_history`, Create Digital AMC with Required Signed PDF, Custom Parts/Equipment, Live Agent Audit Telemetry)
+* **Admin / Supervisor Console:** Next.js + TypeScript + Tailwind CSS + `shadcn/ui` (Operations Dashboard, Light/Dark Theme, Interactive Guided Tour, HITL Approvals, 3-Way QC Matrix, Customer/Tech/Vendor CRUD + `phone_history`, Create Digital AMC with Required Signed PDF, Custom Parts/Equipment, Live AI Model & API Settings, Live Agent Audit Telemetry)
 
 ---
 
@@ -57,6 +57,13 @@
 | `BAAI/bge-m3` | `POST /v1/encode/BAAI%2Fbge-m3` | Generates multilingual dense embeddings when indexing AMC clauses and equipment manuals. |
 | `Qwen/Qwen3-Reranker-0.6B` | `POST /v1/score/Qwen%2FQwen3-Reranker-0.6B` | Reranks colloquial Indian part descriptions (*"overload relay jal gaya"*) against the spare-parts catalog to return canonical SKUs with confidence scores. |
 | `Qwen/Qwen3Guard-Gen-4B` | `POST /v1/chat/completions` | Mandatory safety guardrail verifying every outbound WhatsApp reply (`PASS` / `BLOCK`) before dispatch. |
+
+### Why a Configurable Reasoning LLM Alongside SIE
+
+YantraDesk uses a **hybrid specialist + reasoning architecture** where **SIE Serverless remains the primary engine** for every perception, retrieval, and safety task:
+
+* **What SIE Serverless Owns (100%):** Audio transcription (`whisper-large-v3-turbo`), serial-plate & old-part vision (`Qwen3.5-4B`), PDF parsing (`docling`), dense embeddings (`BAAI/bge-m3`), colloquial SKU reranking (`Qwen3-Reranker-0.6B`), and mandatory outbound safety guardrails (`Qwen3Guard-Gen-4B`).
+* **Why We Also Support a Configurable LLM:** Extracting structured multi-clause JSON from long AMC documents and translating nuanced warranty/dispute explanations naturally into Hindi, Marathi, and English benefits from a general-purpose reasoning model (defaulting to Gemini). Rather than locking operators into a single hardcoded model or forcing `.env` restarts, the **AI Model & API** tab (`GET/PATCH /settings/ai`, persisted in `system_settings`) lets admins hot-swap any OpenAI-compatible provider (Google Gemini, OpenAI, Groq, OpenRouter, or local/custom endpoints) live at runtime—while SIE continues handling all multimodal perception, reranking, and Guard checks.
 
 ---
 

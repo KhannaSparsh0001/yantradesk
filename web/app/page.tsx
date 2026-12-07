@@ -1615,7 +1615,7 @@ export default function YantraDeskConsole() {
                         LLM Model Name
                       </label>
                       <Input
-                        placeholder="e.g. gemini-3.5-flash-lite, gpt-4o-mini"
+                        placeholder="e.g. gemini-3.6-flash"
                         value={aiForm.llm_model}
                         onChange={(e) =>
                           setAiForm({ ...aiForm, llm_model: e.target.value })
