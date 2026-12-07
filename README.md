@@ -38,6 +38,26 @@
 
 ---
 
+## Screenshots
+
+| Operations Dashboard | Ticket Inspect Drawer (WhatsApp + Guard) |
+| :---: | :---: |
+| ![Operations Dashboard](screenshots/dashboard.jpeg) | ![Ticket Inspect Drawer](screenshots/inspecting-ticket.jpeg) |
+
+| 3-Way QC Matrix | Digital AMC Contracts & PDF Gate |
+| :---: | :---: |
+| ![3-Way QC Matrix](screenshots/3-way-qc.jpeg) | ![Digital AMC Contracts](screenshots/create-amc-contract.jpeg) |
+
+| Live Agent Audit Feed | AI Model & API Runtime Settings |
+| :---: | :---: |
+| ![Live Agent Audit Feed](screenshots/agent-logs.jpeg) | ![AI Model & API Settings](screenshots/ai-panel.jpeg) |
+
+| Interactive Dual-Cutout Guided Tour |
+| :---: |
+| ![Guided Tour](screenshots/guided_tour.jpeg) |
+
+---
+
 ## Tech Stack
 
 * **Backend:** Rust (`axum`, `tokio`, `sqlx` + SQLite, `reqwest`, `serde`, `argon2`, `jsonwebtoken`, `hmac` + `sha2`)
@@ -143,6 +163,7 @@ YantraDesk uses a **hybrid specialist + reasoning architecture** where **SIE Ser
 * `web/` — Next.js + Tailwind Supervisor & Admin Operations Console
 * `bridge/` — Zero-account Baileys WhatsApp WebSocket QR bridge
 * `docs/workflow.md` — End-to-end operational & agentic workflow diagram
+* `screenshots/` — Admin Console UI screenshots embedded above
 * `scripts/verify_5_cases.ps1` — Automated 5-case verification runner
 * `scripts/verify_level_6_and_7.ps1` — Automated SIE model checks, Digital AMC PDF gate, and clean QC closure runner
 

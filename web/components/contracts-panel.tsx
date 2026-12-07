@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { FileCheck2, FileText, PlusCircle, Upload } from "lucide-react";
+import { ExternalLink, FileCheck2, FileText, PlusCircle, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -173,9 +173,33 @@ export function ContractsPanel({
                     </div>
                     {contract.raw_pdf_path && (
                       <div className="mt-2">
-                        <Badge variant="emerald">
-                          <FileCheck2 className="w-3 h-3" /> Signed PDF Stored
-                        </Badge>
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            api
+                              .openContractPdf(token, contract.id)
+                              .catch((err) =>
+                                toast.error(
+                                  err instanceof Error ? err.message : "Failed to open PDF"
+                                )
+                              );
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              api.openContractPdf(token, contract.id).catch(() => {});
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25 cursor-pointer"
+                          title="Open signed PDF in new tab"
+                        >
+                          <FileCheck2 className="w-3 h-3" />
+                          {contract.raw_pdf_path.split(/[/\\]/).pop() || `${contract.contract_no}.pdf`}
+                          <ExternalLink className="w-2.5 h-2.5" />
+                        </span>
                       </div>
                     )}
                   </button>
@@ -200,14 +224,36 @@ export function ContractsPanel({
                 )}
               </div>
               {activeEntry && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setSubTab("append")}
-                >
-                  <PlusCircle className="w-3.5 h-3.5" /> Add Clauses
-                </Button>
+                <div className="flex items-center gap-2">
+                  {activeEntry.contract.raw_pdf_path && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        api
+                          .openContractPdf(token, activeEntry.contract.id)
+                          .catch((err) =>
+                            toast.error(
+                              err instanceof Error ? err.message : "Failed to open PDF"
+                            )
+                          )
+                      }
+                    >
+                      <FileCheck2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      {activeEntry.contract.raw_pdf_path.split(/[/\\]/).pop() || "Open PDF"}
+                      <ExternalLink className="w-3 h-3" />
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setSubTab("append")}
+                  >
+                    <PlusCircle className="w-3.5 h-3.5" /> Add Clauses
+                  </Button>
+                </div>
               )}
             </CardHeader>
             <CardContent className="space-y-2.5">

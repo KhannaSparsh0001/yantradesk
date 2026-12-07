@@ -111,6 +111,7 @@ async fn main() {
             "/contracts",
             get(api::contracts::list_contracts).post(api::contracts::create_digital_amc),
         )
+        .route("/contracts/{id}/pdf", get(api::contracts::get_contract_pdf))
         .route("/contracts/ingest", post(api::contracts::ingest_document))
         .route("/tickets", get(api::tickets::list_tickets))
         .route("/tickets/{id}", get(api::tickets::get_ticket_detail))

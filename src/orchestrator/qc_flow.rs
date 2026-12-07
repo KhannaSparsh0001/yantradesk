@@ -92,7 +92,7 @@ pub async fn process_technician_message(
             if let Ok(bytes) = tokio::fs::read(ppath).await {
                 let b64 = BASE64.encode(&bytes);
                 let data_url = format!("data:image/jpeg;base64,{b64}");
-                let prompt = "Inspect this technician completion photo. Does it show an industrial/HVAC spare part, damaged component, mechanical/electrical unit, or a labeled part-replacement proof tag? Return ONLY JSON: {\"is_valid_part_photo\": boolean, \"detected_item\": string, \"confidence\": number}";
+                let prompt = "Inspect this technician completion image. Accept any real camera photo OR schematic/diagram/labeled test proof showing an industrial/HVAC spare part, relay, capacitor, or SKU label (such as SKU-RLY-440). Reject only completely blank/solid images, selfies, or unrelated scenes (food, landscapes). Return ONLY JSON: {\"is_valid_part_photo\": boolean, \"detected_item\": string, \"confidence\": number}";
                 if let Ok((vis, _)) = state
                     .sie
                     .chat_completions(

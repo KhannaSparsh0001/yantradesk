@@ -334,6 +334,18 @@ export const api = {
     }),
   listContracts: (token: string) =>
     apiFetch<ContractWithClauses[]>("/contracts", token),
+  openContractPdf: async (token: string, id: string) => {
+    const res = await fetch(`${API_BASE}/contracts/${id}/pdf`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) {
+      const msg = await res.text();
+      throw new Error(msg || `HTTP ${res.status}`);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    window.open(url, "_blank", "noopener,noreferrer");
+  },
   createDigitalAmc: (
     token: string,
     data: {

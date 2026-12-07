@@ -1,4 +1,9 @@
-use axum::{extract::State, http::StatusCode, Json};
+use axum::{
+    extract::{Path, State},
+    http::{header, StatusCode},
+    response::Response,
+    Json,
+};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -101,6 +106,37 @@ pub async fn list_contracts(
         });
     }
     Ok(Json(out))
+}
+
+pub async fn get_contract_pdf(
+    _sup: AuthSupervisor,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Response, AppError> {
+    let contract = repo::get_amc_contract(&state.db, &id)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("AMC contract {id} not found")))?;
+
+    let pdf_path = contract
+        .raw_pdf_path
+        .as_deref()
+        .filter(|p| !p.trim().is_empty())
+        .ok_or_else(|| AppError::NotFound("No signed PDF stored for this AMC".into()))?;
+
+    let bytes = tokio::fs::read(pdf_path)
+        .await
+        .map_err(|_| AppError::NotFound("Stored AMC PDF file not found on disk".into()))?;
+
+    let filename = format!("{}.pdf", contract.contract_no.replace(['/', '\\', '"'], "_"));
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "application/pdf")
+        .header(
+            header::CONTENT_DISPOSITION,
+            format!("inline; filename=\"{filename}\""),
+        )
+        .body(axum::body::Body::from(bytes))
+        .map_err(|e| AppError::Internal(format!("Response build error: {e}")))
 }
 
 pub async fn create_digital_amc(
