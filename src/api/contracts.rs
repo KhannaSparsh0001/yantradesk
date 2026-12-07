@@ -135,7 +135,7 @@ pub async fn create_digital_amc(
     }
 
     // Parse PDF via SIE docling
-    let (markdown_text, used_sie_docling) = if !state.config.sie_api_key.is_empty() {
+    let (markdown_text, used_sie_docling) = if state.sie.has_api_key().await {
         let (md, _) = state.sie.doc_to_markdown(&pdf_bytes, "pdf").await?;
         (md, true)
     } else {
@@ -403,7 +403,7 @@ pub async fn ingest_document(
 }
 
 async fn extract_amc_clauses(state: &AppState, text: &str) -> Vec<LlmExtractedClause> {
-    if !state.config.llm_api_key.is_empty() {
+    if state.llm.has_api_key().await {
         let sys = "Extract AMC clauses as a JSON array of objects with keys `clause_type` (one of COVERED, EXCLUDED, PM_CONDITION, SLA) and `description`. Return ONLY valid JSON.";
         if let Ok(raw) = state.llm.complete(sys, text, true).await {
             if let Ok(parsed) = serde_json::from_str::<Vec<LlmExtractedClause>>(&raw) {
@@ -417,7 +417,7 @@ async fn extract_amc_clauses(state: &AppState, text: &str) -> Vec<LlmExtractedCl
 }
 
 async fn maybe_embed_texts(state: &AppState, texts: &[String]) -> Vec<Option<String>> {
-    if state.config.sie_api_key.is_empty() || texts.is_empty() {
+    if !state.sie.has_api_key().await || texts.is_empty() {
         return vec![None; texts.len()];
     }
 

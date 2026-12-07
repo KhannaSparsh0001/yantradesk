@@ -59,7 +59,7 @@ pub async fn process_customer_message(
 
     if let (Some(mtype), Some(mpath)) = (event.media_type.as_deref(), event.media_path.as_deref()) {
         if let Ok(bytes) = tokio::fs::read(mpath).await {
-            if mtype == "audio" && !state.config.sie_api_key.is_empty() {
+            if mtype == "audio" && state.sie.has_api_key().await {
                 if let Ok((tr, _)) = state
                     .sie
                     .transcribe_audio(&state.config.sie_audio_model, bytes.clone(), "voice.ogg", None)
@@ -68,7 +68,7 @@ pub async fn process_customer_message(
                     sie_models_used.push(state.config.sie_audio_model.clone());
                     combined_text = format!("{combined_text}\n[Voice Transcript]: {}", tr.text);
                 }
-            } else if mtype == "image" && !state.config.sie_api_key.is_empty() {
+            } else if mtype == "image" && state.sie.has_api_key().await {
                 let b64 = BASE64.encode(&bytes);
                 let data_url = format!("data:image/jpeg;base64,{b64}");
                 let prompt = "Read any equipment serial number (e.g. CH-9082, DG-101) and describe visible damage. Return JSON: {\"serial_no\": string|null, \"ocr_confidence\": number, \"visual_note\": string}";
@@ -91,7 +91,7 @@ pub async fn process_customer_message(
                     sie_models_used.push(state.config.sie_vision_model.clone());
                     combined_text = format!("{combined_text}\n[Image Vision]: {vis}");
                 }
-            } else if mtype == "document" && !state.config.sie_api_key.is_empty() {
+            } else if mtype == "document" && state.sie.has_api_key().await {
                 if let Ok((md, _)) = state.sie.doc_to_markdown(&bytes, "pdf").await {
                     sie_models_used.push("docling".into());
                     combined_text = format!("{combined_text}\n[Document]: {md}");
@@ -410,7 +410,7 @@ fn resolve_customer_asset<'a>(
 }
 
 async fn extract_intake_fields(state: &AppState, text: &str) -> ExtractedIntake {
-    if !state.config.llm_api_key.is_empty() {
+    if state.llm.has_api_key().await {
         let sys = "Extract JSON from customer equipment breakdown message: {\"serial_no\": string|null, \"symptom\": string, \"part_hint\": string|null, \"ocr_confidence\": number|null}. Return ONLY valid JSON.";
         if let Ok(raw) = state.llm.complete(sys, text, true).await {
             if let Ok(parsed) = serde_json::from_str::<ExtractedIntake>(&raw) {
@@ -443,7 +443,7 @@ async fn match_part_with_confidence(
         return (None, 0.0);
     }
 
-    if !state.config.sie_api_key.is_empty() {
+    if state.sie.has_api_key().await {
         let items: Vec<SieItem> = parts
             .iter()
             .map(|p| SieItem {

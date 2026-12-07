@@ -22,7 +22,7 @@ pub async fn dispatch_guarded_reply(
 ) -> Result<String, AppError> {
     let translated = translate_message(state, canonical_text, preferred_language).await;
 
-    let (guard_safe, guard_raw, guard_model) = if !state.config.sie_api_key.is_empty() {
+    let (guard_safe, guard_raw, guard_model) = if state.sie.has_api_key().await {
         match state
             .sie
             .check_guard(&state.config.sie_guard_model, &translated, policy_context)
@@ -111,7 +111,7 @@ async fn translate_message(state: &AppState, text: &str, target_lang: &str) -> S
         _ => target_lang,
     };
 
-    if !state.config.llm_api_key.is_empty() {
+    if state.llm.has_api_key().await {
         let sys = format!(
             "Translate the following industrial service message accurately into {lang_name}. Keep serial numbers, SKUs, and rupee amounts exact. Return ONLY the translated text."
         );
@@ -122,7 +122,7 @@ async fn translate_message(state: &AppState, text: &str, target_lang: &str) -> S
         }
     }
 
-    if !state.config.sie_api_key.is_empty() {
+    if state.sie.has_api_key().await {
         let prompt = format!("Translate into {lang_name}: {text}");
         if let Ok((resp, _)) = state
             .sie

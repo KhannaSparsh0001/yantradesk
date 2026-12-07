@@ -1162,3 +1162,35 @@ pub async fn create_vendor_with_rate_card(
         .await?
         .ok_or_else(|| AppError::Internal("Created vendor missing".into()))
 }
+
+pub async fn get_system_setting(
+    pool: &SqlitePool,
+    key: &str,
+) -> Result<Option<String>, AppError> {
+    let val = sqlx::query_scalar::<_, String>("SELECT value FROM system_settings WHERE key = ?")
+        .bind(key)
+        .fetch_optional(pool)
+        .await?;
+    Ok(val)
+}
+
+pub async fn upsert_system_setting(
+    pool: &SqlitePool,
+    key: &str,
+    value: &str,
+) -> Result<(), AppError> {
+    let now = Utc::now().to_rfc3339();
+    sqlx::query(
+        r#"
+        INSERT INTO system_settings (key, value, updated_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+        "#,
+    )
+    .bind(key)
+    .bind(value)
+    .bind(&now)
+    .execute(pool)
+    .await?;
+    Ok(())
+}

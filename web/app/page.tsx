@@ -13,6 +13,7 @@ import {
   LogOut,
   Moon,
   RefreshCw,
+  Settings,
   ShieldAlert,
   ShieldCheck,
   Sun,
@@ -41,6 +42,7 @@ import { ContractsPanel } from "@/components/contracts-panel";
 import { DashboardPanel } from "@/components/dashboard-panel";
 import {
   api,
+  AiSettings,
   Asset,
   AuditLog,
   ContractWithClauses,
@@ -56,7 +58,7 @@ import {
 } from "@/lib/api";
 import { GuidedTour, type TourStep } from "@/components/GuidedTour";
 
-type Tab = "dashboard" | "tickets" | "qc" | "customers" | "contracts" | "inventory" | "audit";
+type Tab = "dashboard" | "tickets" | "qc" | "customers" | "contracts" | "inventory" | "audit" | "ai_settings";
 
 const TAB_TITLES: Record<Tab, string> = {
   dashboard: "Operations Dashboard",
@@ -66,6 +68,7 @@ const TAB_TITLES: Record<Tab, string> = {
   contracts: "AMC Contracts & Clauses",
   inventory: "Field Technicians & Spare Parts",
   audit: "Live Agent Activity & SIE Telemetry",
+  ai_settings: "AI Model & API Configuration",
 };
 
 export default function YantraDeskConsole() {
@@ -89,6 +92,13 @@ export default function YantraDeskConsole() {
   const [technicians, setTechnicians] = useState<Technician[]>([]);
   const [vendors, setVendors] = useState<VendorProfile[]>([]);
   const [parts, setParts] = useState<PartCatalogItem[]>([]);
+  const [aiSettings, setAiSettings] = useState<AiSettings | null>(null);
+  const [aiForm, setAiForm] = useState({
+    llm_base_url: "https://generativelanguage.googleapis.com/v1beta/openai",
+    llm_model: "gemini-2.5-flash",
+    llm_api_key: "",
+    sie_api_key: "",
+  });
 
   const [selectedTicket, setSelectedTicket] = useState<TicketDetail | null>(null);
   const [selectedCustomer, setSelectedCustomer] = useState<{
@@ -180,7 +190,7 @@ export default function YantraDeskConsole() {
     if (!token) return;
     setLoading(true);
     try {
-      const [t, d, c, ct, a, tech, vend, p] = await Promise.all([
+      const [t, d, c, ct, a, tech, vend, p, ai] = await Promise.all([
         api.listTickets(token),
         api.listQcDisputes(token),
         api.listCustomers(token),
@@ -189,6 +199,7 @@ export default function YantraDeskConsole() {
         api.listTechnicians(token),
         api.listVendors(token),
         api.listParts(token),
+        api.getAiSettings(token).catch(() => null),
       ]);
       setTickets(t);
       setDisputes(d);
@@ -198,6 +209,14 @@ export default function YantraDeskConsole() {
       setTechnicians(tech);
       setVendors(vend);
       setParts(p);
+      if (ai) {
+        setAiSettings(ai);
+        setAiForm((prev) => ({
+          ...prev,
+          llm_base_url: ai.llm_base_url,
+          llm_model: ai.llm_model,
+        }));
+      }
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to sync data");
     } finally {
@@ -212,6 +231,24 @@ export default function YantraDeskConsole() {
     const id = setInterval(refreshAll, 5000);
     return () => clearInterval(id);
   }, [token, autoRefresh, refreshAll]);
+
+  async function handleSaveAiSettings(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    try {
+      const updated = await api.updateAiSettings(token, {
+        llm_base_url: aiForm.llm_base_url,
+        llm_model: aiForm.llm_model,
+        llm_api_key: aiForm.llm_api_key || undefined,
+        sie_api_key: aiForm.sie_api_key || undefined,
+      });
+      setAiSettings(updated);
+      setAiForm((prev) => ({ ...prev, llm_api_key: "", sie_api_key: "" }));
+      toast.success(`AI Model updated to ${updated.llm_model} (live, no restart needed)`);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to save AI settings");
+    }
+  }
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -703,6 +740,13 @@ export default function YantraDeskConsole() {
               dataTour="nav-audit"
             >
               Live Agent Feed
+            </SideBtn>
+            <SideBtn
+              active={tab === "ai_settings"}
+              onClick={() => setTab("ai_settings")}
+              icon={<Settings className="w-4 h-4" />}
+            >
+              AI Model &amp; API
             </SideBtn>
           </nav>
         </div>
@@ -1491,6 +1535,190 @@ export default function YantraDeskConsole() {
                 </CardContent>
                 </Card>
               ))}
+            </div>
+          )}
+
+          {tab === "ai_settings" && (
+            <div className="grid lg:grid-cols-2 gap-6 items-start">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Custom AI Model &amp; API Key (Live Runtime)</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <form onSubmit={handleSaveAiSettings} className="space-y-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                        Provider Preset (OpenAI-Compatible Base URL)
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          {
+                            label: "Google Gemini",
+                            url: "https://generativelanguage.googleapis.com/v1beta/openai",
+                            model: "gemini-2.5-flash",
+                          },
+                          {
+                            label: "Gemini 3.5 Flash Lite",
+                            url: "https://generativelanguage.googleapis.com/v1beta/openai",
+                            model: "gemini-3.5-flash-lite",
+                          },
+                          {
+                            label: "OpenAI",
+                            url: "https://api.openai.com/v1",
+                            model: "gpt-4o-mini",
+                          },
+                          {
+                            label: "Groq",
+                            url: "https://api.groq.com/openai/v1",
+                            model: "llama-3.3-70b-versatile",
+                          },
+                          {
+                            label: "OpenRouter",
+                            url: "https://openrouter.ai/api/v1",
+                            model: "google/gemini-2.5-flash",
+                          },
+                        ].map((preset) => (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() =>
+                              setAiForm({
+                                ...aiForm,
+                                llm_base_url: preset.url,
+                                llm_model: preset.model,
+                              })
+                            }
+                            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        LLM Base URL
+                      </label>
+                      <Input
+                        placeholder="https://generativelanguage.googleapis.com/v1beta/openai"
+                        value={aiForm.llm_base_url}
+                        onChange={(e) =>
+                          setAiForm({ ...aiForm, llm_base_url: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        LLM Model Name
+                      </label>
+                      <Input
+                        placeholder="e.g. gemini-3.5-flash-lite, gpt-4o-mini"
+                        value={aiForm.llm_model}
+                        onChange={(e) =>
+                          setAiForm({ ...aiForm, llm_model: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        LLM API Key (leave blank to keep current:{" "}
+                        {aiSettings?.llm_api_key_masked || "not set"})
+                      </label>
+                      <Input
+                        type="password"
+                        placeholder="Paste new LLM API key..."
+                        value={aiForm.llm_api_key}
+                        onChange={(e) =>
+                          setAiForm({ ...aiForm, llm_api_key: e.target.value })
+                        }
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        SIE Serverless API Key (leave blank to keep current:{" "}
+                        {aiSettings?.sie_api_key_masked || "not set"})
+                      </label>
+                      <Input
+                        type="password"
+                        placeholder="Paste new SIE_API_KEY..."
+                        value={aiForm.sie_api_key}
+                        onChange={(e) =>
+                          setAiForm({ ...aiForm, sie_api_key: e.target.value })
+                        }
+                      />
+                    </div>
+
+                    <Button type="submit" className="w-full">
+                      Save &amp; Apply AI Config
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Active Runtime Configuration</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-xs">
+                  <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1">
+                    <div className="text-slate-500 dark:text-slate-400">Active LLM Model</div>
+                    <div className="font-mono text-sm font-semibold text-amber-600 dark:text-amber-300">
+                      {aiSettings?.llm_model || aiForm.llm_model}
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 break-all">
+                      Endpoint: {aiSettings?.llm_base_url || aiForm.llm_base_url}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800">
+                      <div className="text-slate-500 dark:text-slate-400">LLM API Key</div>
+                      <div className="mt-1 flex items-center gap-2">
+                        <Badge variant={aiSettings?.llm_api_key_configured ? "emerald" : "rose"}>
+                          {aiSettings?.llm_api_key_configured ? "ACTIVE" : "MISSING"}
+                        </Badge>
+                        {aiSettings?.llm_api_key_masked && (
+                          <span className="font-mono text-[11px] text-slate-500">
+                            {aiSettings.llm_api_key_masked}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800">
+                      <div className="text-slate-500 dark:text-slate-400">SIE Serverless Key</div>
+                      <div className="mt-1 flex items-center gap-2">
+                        <Badge variant={aiSettings?.sie_api_key_configured ? "emerald" : "rose"}>
+                          {aiSettings?.sie_api_key_configured ? "ACTIVE" : "MISSING"}
+                        </Badge>
+                        {aiSettings?.sie_api_key_masked && (
+                          <span className="font-mono text-[11px] text-slate-500">
+                            {aiSettings.sie_api_key_masked}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="p-3.5 rounded-xl border border-emerald-200/80 bg-emerald-50/60 dark:border-emerald-500/30 dark:bg-emerald-500/10 space-y-1.5">
+                    <div className="font-semibold text-emerald-900 dark:text-emerald-200">
+                      How SIE Serverless &amp; Custom LLM Work Together
+                    </div>
+                    <p className="text-[11px] text-emerald-800/90 dark:text-emerald-200/80 leading-relaxed">
+                      <strong>SIE Serverless (Primary Specialist Engine):</strong> Handles all multimodal perception, retrieval &amp; safety — Voice Transcription (<code>whisper-large-v3-turbo</code>), Serial-Plate &amp; Old-Part Vision (<code>Qwen3.5-4B</code>), PDF Parsing (<code>docling</code>), Embeddings (<code>BAAI/bge-m3</code>), Spare-Part Reranking (<code>Qwen3-Reranker-0.6B</code>), and Mandatory Outbound Safety Guard (<code>Qwen3Guard-Gen-4B</code>).
+                    </p>
+                    <p className="text-[11px] text-emerald-800/90 dark:text-emerald-200/80 leading-relaxed">
+                      <strong>Custom LLM (Configurable Above):</strong> Used strictly for structured multi-clause reasoning, AMC clause extraction, and Hindi/Marathi/English reply translation.
+                    </p>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Changes saved here take effect immediately in memory and are persisted in SQLite (<code>system_settings</code>) across backend restarts, overriding <code>.env</code> defaults without exposing raw keys.
+                  </p>
+                </CardContent>
+              </Card>
             </div>
           )}
         </main>

@@ -1,10 +1,10 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use reqwest::{header::HeaderMap, multipart, Client, Method, StatusCode};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
-use tokio::time::sleep;
+use tokio::{sync::RwLock, time::sleep};
 
 use crate::{
     error::AppError,
@@ -19,7 +19,7 @@ use crate::{
 pub struct SieClient {
     http: Client,
     base_url: String, // Normalized without trailing slash or /v1
-    api_key: String,
+    api_key: Arc<RwLock<String>>,
 }
 
 impl SieClient {
@@ -33,7 +33,22 @@ impl SieClient {
         Self {
             http,
             base_url,
-            api_key: api_key.to_string(),
+            api_key: Arc::new(RwLock::new(api_key.to_string())),
+        }
+    }
+
+    pub async fn has_api_key(&self) -> bool {
+        !self.api_key.read().await.trim().is_empty()
+    }
+
+    pub async fn current_api_key(&self) -> String {
+        self.api_key.read().await.clone()
+    }
+
+    pub async fn set_api_key(&self, key: &str) {
+        let trimmed = key.trim().to_string();
+        if !trimmed.is_empty() {
+            *self.api_key.write().await = trimmed;
         }
     }
 
@@ -132,10 +147,11 @@ impl SieClient {
                 form = form.text("language", lang.to_string());
             }
 
+            let api_key = self.api_key.read().await.clone();
             let resp = self
                 .http
                 .post(&url)
-                .bearer_auth(&self.api_key)
+                .bearer_auth(&api_key)
                 .header("Accept", "application/json")
                 .multipart(form)
                 .send()
@@ -299,10 +315,11 @@ impl SieClient {
     {
         let max_attempts = 4;
         for attempt in 1..=max_attempts {
+            let api_key = self.api_key.read().await.clone();
             let mut req = self
                 .http
                 .request(method.clone(), url)
-                .bearer_auth(&self.api_key)
+                .bearer_auth(&api_key)
                 .header("Accept", "application/json")
                 .header("Content-Type", "application/json");
 

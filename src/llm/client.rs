@@ -1,17 +1,23 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tokio::sync::RwLock;
 
 use crate::error::AppError;
+
+#[derive(Clone, Debug)]
+pub struct LlmRuntimeConfig {
+    pub base_url: String,
+    pub api_key: String,
+    pub model: String,
+}
 
 #[derive(Clone)]
 pub struct LlmClient {
     http: Client,
-    base_url: String,
-    api_key: String,
-    model: String,
+    cfg: Arc<RwLock<LlmRuntimeConfig>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -53,10 +59,48 @@ impl LlmClient {
 
         Self {
             http,
-            base_url: base_url.trim_end_matches('/').to_string(),
-            api_key: api_key.to_string(),
-            model: model.to_string(),
+            cfg: Arc::new(RwLock::new(LlmRuntimeConfig {
+                base_url: base_url.trim_end_matches('/').to_string(),
+                api_key: api_key.to_string(),
+                model: model.to_string(),
+            })),
         }
+    }
+
+    pub async fn current_config(&self) -> LlmRuntimeConfig {
+        self.cfg.read().await.clone()
+    }
+
+    pub async fn has_api_key(&self) -> bool {
+        !self.cfg.read().await.api_key.trim().is_empty()
+    }
+
+    pub async fn update_config(
+        &self,
+        base_url: Option<String>,
+        api_key: Option<String>,
+        model: Option<String>,
+    ) -> LlmRuntimeConfig {
+        let mut guard = self.cfg.write().await;
+        if let Some(u) = base_url {
+            let trimmed = u.trim().trim_end_matches('/').to_string();
+            if !trimmed.is_empty() {
+                guard.base_url = trimmed;
+            }
+        }
+        if let Some(k) = api_key {
+            let trimmed = k.trim().to_string();
+            if !trimmed.is_empty() {
+                guard.api_key = trimmed;
+            }
+        }
+        if let Some(m) = model {
+            let trimmed = m.trim().to_string();
+            if !trimmed.is_empty() {
+                guard.model = trimmed;
+            }
+        }
+        guard.clone()
     }
 
     pub async fn complete(
@@ -65,11 +109,12 @@ impl LlmClient {
         user_prompt: &str,
         json_mode: bool,
     ) -> Result<String, AppError> {
-        if self.api_key.is_empty() {
+        let cfg = self.cfg.read().await.clone();
+        if cfg.api_key.trim().is_empty() {
             return Err(AppError::Internal("LLM_API_KEY is not configured".into()));
         }
 
-        let url = format!("{}/chat/completions", self.base_url);
+        let url = format!("{}/chat/completions", cfg.base_url);
         let response_format = if json_mode {
             Some(serde_json::json!({ "type": "json_object" }))
         } else {
@@ -77,7 +122,7 @@ impl LlmClient {
         };
 
         let req = ChatReq {
-            model: &self.model,
+            model: &cfg.model,
             messages: vec![
                 LlmMessage {
                     role: "system",
@@ -95,7 +140,7 @@ impl LlmClient {
         let resp = self
             .http
             .post(&url)
-            .bearer_auth(&self.api_key)
+            .bearer_auth(&cfg.api_key)
             .json(&req)
             .send()
             .await

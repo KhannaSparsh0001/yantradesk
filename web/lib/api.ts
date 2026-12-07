@@ -159,6 +159,15 @@ export interface VendorProfile {
   sku_count: number;
 }
 
+export interface AiSettings {
+  llm_base_url: string;
+  llm_model: string;
+  llm_api_key_configured: boolean;
+  llm_api_key_masked: string | null;
+  sie_api_key_configured: boolean;
+  sie_api_key_masked: string | null;
+}
+
 export interface TicketDetail {
   ticket: ServiceTicket;
   qc: QcReconciliation | null;
@@ -366,4 +375,19 @@ export const api = {
     ),
   listPurchaseOrders: (token: string) =>
     apiFetch<PurchaseOrder[]>("/purchase-orders", token),
+  getAiSettings: (token: string) =>
+    apiFetch<AiSettings>("/settings/ai", token),
+  updateAiSettings: (
+    token: string,
+    data: {
+      llm_base_url?: string;
+      llm_model?: string;
+      llm_api_key?: string;
+      sie_api_key?: string;
+    }
+  ) =>
+    apiFetch<AiSettings>("/settings/ai", token, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
 };

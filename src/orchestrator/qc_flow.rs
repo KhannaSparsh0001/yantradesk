@@ -64,7 +64,7 @@ pub async fn process_technician_message(
     .await?;
 
     let mut notes = event.text.clone().unwrap_or_default();
-    if event.media_type.as_deref() == Some("audio") && !state.config.sie_api_key.is_empty() {
+    if event.media_type.as_deref() == Some("audio") && state.sie.has_api_key().await {
         if let Some(mpath) = event.media_path.as_deref() {
             if let Ok(bytes) = tokio::fs::read(mpath).await {
                 if let Ok((tr, _)) = state
@@ -88,7 +88,7 @@ pub async fn process_technician_message(
     };
 
     if let Some(ppath) = photo_path {
-        if !state.config.sie_api_key.is_empty() {
+        if state.sie.has_api_key().await {
             if let Ok(bytes) = tokio::fs::read(ppath).await {
                 let b64 = BASE64.encode(&bytes);
                 let data_url = format!("data:image/jpeg;base64,{b64}");
@@ -232,7 +232,7 @@ pub async fn process_vendor_message(
     .await?;
 
     let mut invoice_text = event.text.clone().unwrap_or_default();
-    if event.media_type.as_deref() == Some("document") && !state.config.sie_api_key.is_empty() {
+    if event.media_type.as_deref() == Some("document") && state.sie.has_api_key().await {
         if let Some(mpath) = event.media_path.as_deref() {
             if let Ok(bytes) = tokio::fs::read(mpath).await {
                 if let Ok((md, _)) = state.sie.doc_to_markdown(&bytes, "pdf").await {
@@ -417,7 +417,7 @@ async fn extract_consumed_parts(
     text: &str,
     approved: &[PartQty],
 ) -> Vec<PartQty> {
-    if !state.config.llm_api_key.is_empty() {
+    if state.llm.has_api_key().await {
         let sys = "Extract consumed spare parts as JSON array: [{\"sku\": string, \"qty\": integer}]. Return ONLY valid JSON.";
         if let Ok(raw) = state.llm.complete(sys, text, true).await {
             if let Ok(parsed) = serde_json::from_str::<Vec<PartQty>>(&raw) {
@@ -431,7 +431,7 @@ async fn extract_consumed_parts(
 }
 
 async fn extract_vendor_bill(state: &AppState, text: &str) -> ExtractedVendorBill {
-    if !state.config.llm_api_key.is_empty() {
+    if state.llm.has_api_key().await {
         let sys = "Extract vendor invoice as JSON: {\"invoice_no\": string|null, \"items\": [{\"sku\": string, \"qty\": integer, \"unit_rate\": number}]}. Return ONLY valid JSON.";
         if let Ok(raw) = state.llm.complete(sys, text, true).await {
             if let Ok(parsed) = serde_json::from_str::<ExtractedVendorBill>(&raw) {

@@ -69,6 +69,17 @@ async fn main() {
     let sie = SieClient::new(&config.sie_base_url, &config.sie_api_key);
     let llm = LlmClient::new(&config.llm_base_url, &config.llm_api_key, &config.llm_model);
 
+    // Load any runtime AI model/API overrides persisted in system_settings
+    let saved_base = db::repo::get_system_setting(&db, "llm_base_url").await.ok().flatten();
+    let saved_model = db::repo::get_system_setting(&db, "llm_model").await.ok().flatten();
+    let saved_llm_key = db::repo::get_system_setting(&db, "llm_api_key").await.ok().flatten();
+    if saved_base.is_some() || saved_model.is_some() || saved_llm_key.is_some() {
+        llm.update_config(saved_base, saved_llm_key, saved_model).await;
+    }
+    if let Ok(Some(saved_sie_key)) = db::repo::get_system_setting(&db, "sie_api_key").await {
+        sie.set_api_key(&saved_sie_key).await;
+    }
+
     let state = AppState {
         config: Arc::new(config),
         db,
@@ -129,6 +140,10 @@ async fn main() {
             get(api::audit::list_parts).post(api::audit::create_part),
         )
         .route("/purchase-orders", get(api::audit::list_purchase_orders))
+        .route(
+            "/settings/ai",
+            get(api::audit::get_ai_settings).patch(api::audit::update_ai_settings),
+        )
         .route(
             "/whatsapp/inbound",
             post(whatsapp::inbound::handle_bridge_inbound),
