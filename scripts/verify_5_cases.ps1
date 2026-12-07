@@ -30,12 +30,15 @@ Write-Host "`n=== Case 5: 3-Way QC & Vendor Invoice Fraud Hold ===" -ForegroundC
 Write-Host "5a. Generating sample old-part proof image & logging Technician completion via /whatsapp/inbound..."
 Add-Type -AssemblyName System.Drawing
 $proofPath = Join-Path $env:TEMP "yantradesk_old_relay_proof.jpg"
-$bmp = New-Object System.Drawing.Bitmap 420, 140
+$bmp = New-Object System.Drawing.Bitmap 480, 220
 $gfx = [System.Drawing.Graphics]::FromImage($bmp)
-$gfx.Clear([System.Drawing.Color]::White)
-$font = New-Object System.Drawing.Font("Arial", 14, [System.Drawing.FontStyle]::Bold)
-$gfx.DrawString("BURNT OVERLOAD RELAY", $font, [System.Drawing.Brushes]::DarkRed, 20, 30)
-$gfx.DrawString("PART: SKU-RLY-440 (REPLACED)", $font, [System.Drawing.Brushes]::Black, 20, 75)
+$gfx.Clear([System.Drawing.Color]::FromArgb(240, 242, 245))
+$gfx.FillRectangle([System.Drawing.Brushes]::DimGray, 80, 35, 320, 120)
+$gfx.FillRectangle([System.Drawing.Brushes]::Black, 110, 55, 90, 75)
+$gfx.FillRectangle([System.Drawing.Brushes]::SaddleBrown, 215, 65, 60, 55)
+$gfx.FillRectangle([System.Drawing.Brushes]::DarkOrange, 300, 50, 70, 85)
+$font = New-Object System.Drawing.Font("Arial", 13, [System.Drawing.FontStyle]::Bold)
+$gfx.DrawString("BURNT OVERLOAD RELAY - SKU-RLY-440", $font, [System.Drawing.Brushes]::DarkRed, 55, 175)
 $bmp.Save($proofPath, [System.Drawing.Imaging.ImageFormat]::Jpeg)
 $gfx.Dispose(); $bmp.Dispose()
 
@@ -44,7 +47,16 @@ curl.exe -s -X POST "$BaseUrl/whatsapp/inbound" `
   -F "media_type=image" `
   -F "text=Replaced 1 overload relay SKU-RLY-440" `
   -F "file=@$proofPath" | Out-Host
-Start-Sleep -Seconds 4
+
+Write-Host "Waiting for SIE Vision & QC_PENDING on $($c4.ticket_id)..." -ForegroundColor DarkGray
+for ($i = 0; $i -lt 15; $i++) {
+  Start-Sleep -Seconds 2
+  $tDetail = Invoke-RestMethod -Uri "$BaseUrl/tickets/$($c4.ticket_id)" -Headers $h
+  if ($tDetail.ticket.status -eq "QC_PENDING" -and $tDetail.qc -and $tDetail.qc.old_part_photo_path) {
+    Write-Host "Tech photo verified: $($tDetail.qc.old_part_photo_path)" -ForegroundColor Green
+    break
+  }
+}
 
 Write-Host "5b. Vendor submits inflated invoice (2 relays @ 4200 vs contracted 3100)..."
 $c5_vend = Invoke-RestMethod -Method Post -Uri "$BaseUrl/orchestrator/inbound" -Headers $h -ContentType "application/json" -Body '{"sender_phone":"+910000033301","text":"{\"invoice_no\":\"INV-2026-991\",\"items\":[{\"sku\":\"SKU-RLY-440\",\"qty\":2,\"unit_rate\":4200}]}"}'

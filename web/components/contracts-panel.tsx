@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, ContractWithClauses, Customer } from "@/lib/api";
 
+type ContractsSubTab = "list" | "create" | "append";
+
 export function ContractsPanel({
   token,
   contracts,
@@ -20,6 +22,7 @@ export function ContractsPanel({
   customers: Customer[];
   onIngested: () => Promise<void>;
 }) {
+  const [subTab, setSubTab] = useState<ContractsSubTab>("list");
   const [selectedId, setSelectedId] = useState(
     contracts[0]?.contract.id || "amc-001"
   );
@@ -37,6 +40,9 @@ export function ContractsPanel({
   });
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [submittingAmc, setSubmittingAmc] = useState(false);
+
+  const activeEntry =
+    contracts.find((c) => c.contract.id === selectedId) || contracts[0] || null;
 
   async function handleCreateDigitalAmc(e: React.FormEvent) {
     e.preventDefault();
@@ -65,6 +71,8 @@ export function ContractsPanel({
         contract_no: "",
       });
       setPdfFile(null);
+      setSelectedId(res.contract.id);
+      setSubTab("list");
       await onIngested();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to create digital AMC");
@@ -81,6 +89,7 @@ export function ContractsPanel({
       const res = await api.ingestContract(token, selectedId, rawText);
       toast.success(`Indexed ${res.items_indexed} AMC clauses`);
       setRawText("");
+      setSubTab("list");
       await onIngested();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to ingest clauses");
@@ -90,96 +99,194 @@ export function ContractsPanel({
   }
 
   return (
-    <div className="grid lg:grid-cols-3 gap-6">
-      <div className="lg:col-span-2 space-y-4">
-        {contracts.map(({ contract, clauses }) => (
-          <Card key={contract.id}>
-            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-              <div>
-                <CardTitle className="flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-amber-500 dark:text-amber-400" />
-                  {contract.contract_no}
-                </CardTitle>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Customer: {contract.customer_id} · SLA: {contract.sla_response_hours}h (₹
-                  {contract.sla_penalty_per_hr}/hr penalty) · PM Interval:{" "}
-                  {contract.pm_interval_days} days
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                {contract.raw_pdf_path && (
-                  <Badge variant="emerald">
-                    <FileCheck2 className="w-3 h-3" /> PDF Hard Copy
-                  </Badge>
-                )}
-                <Badge variant="indigo">{clauses.length} Clauses</Badge>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {clauses.map((cl) => (
-                <div
-                  key={cl.id}
-                  className="p-3 rounded-lg bg-slate-50 border border-slate-200 dark:bg-slate-950/70 dark:border-slate-800 text-xs flex items-start gap-2.5"
-                >
-                  <Badge
-                    variant={
-                      cl.clause_type === "EXCLUDED"
-                        ? "rose"
-                        : cl.clause_type === "PM_CONDITION"
-                        ? "amber"
-                        : "emerald"
-                    }
-                  >
-                    {cl.clause_type}
-                  </Badge>
-                  <span className="text-slate-700 dark:text-slate-200 leading-relaxed">
-                    {cl.description}
-                  </span>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        ))}
+    <div className="space-y-5">
+      {/* Sub-tab switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900/70">
+          <button
+            type="button"
+            onClick={() => setSubTab("list")}
+            className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+              subTab === "list"
+                ? "bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white"
+                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+            }`}
+          >
+            Contracts &amp; Clauses ({contracts.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab("create")}
+            className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+              subTab === "create"
+                ? "bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white"
+                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+            }`}
+          >
+            + Create Digital AMC (PDF)
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab("append")}
+            className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+              subTab === "append"
+                ? "bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white"
+                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+            }`}
+          >
+            + Append Text Clauses
+          </button>
+        </div>
       </div>
 
-      <div className="space-y-6">
-        <Card>
+      {/* Master-Detail Contracts & Clauses View */}
+      {subTab === "list" && (
+        <div className="grid lg:grid-cols-12 gap-6 items-start">
+          <Card className="lg:col-span-5">
+            <CardHeader>
+              <CardTitle>Registered AMCs ({contracts.length})</CardTitle>
+            </CardHeader>
+            <CardContent className="p-0 divide-y divide-slate-200 dark:divide-slate-800/80">
+              {contracts.map(({ contract, clauses }) => {
+                const isSelected = activeEntry?.contract.id === contract.id;
+                return (
+                  <button
+                    key={contract.id}
+                    type="button"
+                    onClick={() => setSelectedId(contract.id)}
+                    className={`w-full text-left p-4 transition cursor-pointer ${
+                      isSelected
+                        ? "bg-amber-50/80 dark:bg-amber-500/10"
+                        : "hover:bg-slate-50 dark:hover:bg-slate-800/30"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                        <FileText className="w-4 h-4 text-amber-500 shrink-0" />
+                        {contract.contract_no}
+                      </span>
+                      <Badge variant="indigo">{clauses.length} Clauses</Badge>
+                    </div>
+                    <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      Customer: {contract.customer_id} · SLA {contract.sla_response_hours}h · PM{" "}
+                      {contract.pm_interval_days}d
+                    </div>
+                    {contract.raw_pdf_path && (
+                      <div className="mt-2">
+                        <Badge variant="emerald">
+                          <FileCheck2 className="w-3 h-3" /> Signed PDF Stored
+                        </Badge>
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </CardContent>
+          </Card>
+
+          <Card className="lg:col-span-7">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+              <div>
+                <CardTitle>
+                  {activeEntry ? activeEntry.contract.contract_no : "Select an AMC"}
+                </CardTitle>
+                {activeEntry && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    Customer: {activeEntry.contract.customer_id} · SLA:{" "}
+                    {activeEntry.contract.sla_response_hours}h (₹
+                    {activeEntry.contract.sla_penalty_per_hr}/hr penalty) · PM Interval:{" "}
+                    {activeEntry.contract.pm_interval_days} days
+                  </p>
+                )}
+              </div>
+              {activeEntry && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setSubTab("append")}
+                >
+                  <PlusCircle className="w-3.5 h-3.5" /> Add Clauses
+                </Button>
+              )}
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              {!activeEntry || activeEntry.clauses.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                  No clauses indexed for this contract yet. Click <strong>Add Clauses</strong> or upload a Digital AMC PDF.
+                </div>
+              ) : (
+                activeEntry.clauses.map((cl) => (
+                  <div
+                    key={cl.id}
+                    className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 dark:bg-slate-950/70 dark:border-slate-800 text-xs flex items-start gap-3"
+                  >
+                    <Badge
+                      variant={
+                        cl.clause_type === "EXCLUDED"
+                          ? "rose"
+                          : cl.clause_type === "PM_CONDITION"
+                          ? "amber"
+                          : "emerald"
+                      }
+                    >
+                      {cl.clause_type}
+                    </Badge>
+                    <span className="text-slate-700 dark:text-slate-200 leading-relaxed">
+                      {cl.description}
+                    </span>
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Spacious Digital AMC Creation Form */}
+      {subTab === "create" && (
+        <Card className="max-w-3xl">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Upload className="w-4 h-4 text-amber-500 dark:text-amber-400" />
-              + Create Digital AMC (PDF Required)
+              Create Digital AMC (Signed PDF Required)
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleCreateDigitalAmc} className="space-y-3">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 space-y-1">
-                <span>Customer Account</span>
-                <select
-                  value={newAmc.customer_id}
-                  onChange={(e) =>
-                    setNewAmc({ ...newAmc, customer_id: e.target.value })
-                  }
-                  className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                >
-                  {customers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.company_name} ({c.id})
-                    </option>
-                  ))}
-                </select>
-              </label>
+            <form onSubmit={handleCreateDigitalAmc} className="space-y-4">
+              <div className="grid sm:grid-cols-2 gap-4">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 space-y-1.5">
+                  <span>Customer Account</span>
+                  <select
+                    value={newAmc.customer_id}
+                    onChange={(e) =>
+                      setNewAmc({ ...newAmc, customer_id: e.target.value })
+                    }
+                    className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  >
+                    {customers.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.company_name} ({c.id})
+                      </option>
+                    ))}
+                  </select>
+                </label>
 
-              <Input
-                placeholder="Contract No (e.g. AMC-2026-NEW-04)"
-                value={newAmc.contract_no}
-                onChange={(e) =>
-                  setNewAmc({ ...newAmc, contract_no: e.target.value })
-                }
-                required
-              />
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 space-y-1.5">
+                  <span>Contract Reference No</span>
+                  <Input
+                    placeholder="e.g. AMC-2026-NEW-04"
+                    value={newAmc.contract_no}
+                    onChange={(e) =>
+                      setNewAmc({ ...newAmc, contract_no: e.target.value })
+                    }
+                    required
+                  />
+                </label>
+              </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <label className="text-xs text-slate-600 dark:text-slate-400 space-y-1">
+              <div className="grid sm:grid-cols-2 gap-4">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 space-y-1.5">
                   <span>Start Date</span>
                   <Input
                     type="date"
@@ -190,7 +297,7 @@ export function ContractsPanel({
                     required
                   />
                 </label>
-                <label className="text-xs text-slate-600 dark:text-slate-400 space-y-1">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 space-y-1.5">
                   <span>End Date</span>
                   <Input
                     type="date"
@@ -203,9 +310,9 @@ export function ContractsPanel({
                 </label>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                <label className="text-xs text-slate-600 dark:text-slate-400 space-y-1">
-                  <span>SLA (hrs)</span>
+              <div className="grid sm:grid-cols-3 gap-4">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 space-y-1.5">
+                  <span>SLA Response (hrs)</span>
                   <Input
                     type="number"
                     value={newAmc.sla_response_hours}
@@ -217,8 +324,8 @@ export function ContractsPanel({
                     }
                   />
                 </label>
-                <label className="text-xs text-slate-600 dark:text-slate-400 space-y-1">
-                  <span>Penalty ₹/hr</span>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 space-y-1.5">
+                  <span>SLA Penalty (₹/hr)</span>
                   <Input
                     type="number"
                     value={newAmc.sla_penalty_per_hr}
@@ -230,8 +337,8 @@ export function ContractsPanel({
                     }
                   />
                 </label>
-                <label className="text-xs text-slate-600 dark:text-slate-400 space-y-1">
-                  <span>PM (days)</span>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 space-y-1.5">
+                  <span>PM Interval (days)</span>
                   <Input
                     type="number"
                     value={newAmc.pm_interval_days}
@@ -242,15 +349,20 @@ export function ContractsPanel({
                 </label>
               </div>
 
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 space-y-1">
-                <span>Signed Hard-Copy PDF (Required)</span>
-                <input
-                  type="file"
-                  accept="application/pdf,.pdf"
-                  onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
-                  className="block w-full text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-amber-50 file:text-amber-700 hover:file:bg-amber-100 dark:file:bg-amber-500/15 dark:file:text-amber-300"
-                  required
-                />
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 space-y-1.5">
+                <span>Signed Hard-Copy PDF (Required · Max 25 MB)</span>
+                <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/60 p-4">
+                  <input
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
+                    className="block w-full text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-amber-50 file:text-amber-700 hover:file:bg-amber-100 dark:file:bg-amber-500/15 dark:file:text-amber-300"
+                    required
+                  />
+                  <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                    Parsed via SIE <code>docling</code> &amp; indexed with <code>BAAI/bge-m3</code>. Non-AMC PDFs (invoices, certificates) are automatically rejected.
+                  </p>
+                </div>
               </label>
 
               <Button type="submit" className="w-full" disabled={submittingAmc}>
@@ -261,22 +373,25 @@ export function ContractsPanel({
             </form>
           </CardContent>
         </Card>
+      )}
 
-        <Card className="h-fit">
+      {/* Dedicated Append Text Clauses Form */}
+      {subTab === "append" && (
+        <Card className="max-w-2xl">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <PlusCircle className="w-4 h-4 text-amber-500 dark:text-amber-400" />
-              Append Text Clauses
+              Append Text Clauses to Existing AMC
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleIngest} className="space-y-3">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                Target Contract
+            <form onSubmit={handleIngest} className="space-y-4">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 space-y-1.5">
+                <span>Target Contract</span>
                 <select
                   value={selectedId}
                   onChange={(e) => setSelectedId(e.target.value)}
-                  className="mt-1 w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                 >
                   {contracts.map(({ contract }) => (
                     <option key={contract.id} value={contract.id}>
@@ -285,20 +400,19 @@ export function ContractsPanel({
                   ))}
                 </select>
               </label>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                Extra Clauses
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 space-y-1.5">
+                <span>Extra Clauses</span>
                 <textarea
-                  rows={4}
+                  rows={5}
                   placeholder="- Compressor motor covered&#10;- Refrigerant gas excluded"
                   value={rawText}
                   onChange={(e) => setRawText(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-amber-400"
+                  className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-amber-400"
                   required
                 />
               </label>
               <Button
                 type="submit"
-                variant="secondary"
                 className="w-full"
                 disabled={submittingText}
               >
@@ -307,7 +421,7 @@ export function ContractsPanel({
             </form>
           </CardContent>
         </Card>
-      </div>
+      )}
     </div>
   );
 }

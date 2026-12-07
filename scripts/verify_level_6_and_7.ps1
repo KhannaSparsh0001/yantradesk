@@ -68,7 +68,8 @@ $embedBody = @{
     )
 } | ConvertTo-Json -Depth 4
 $embed = Invoke-RestMethod -Method Post -Uri "$SieBase/v1/encode/BAAI%2Fbge-m3" -Headers $sieHeaders -Body $embedBody
-Write-Host "Embedding dims returned: $($embed.items[0].embedding.Count)"
+$dims = $embed.items[0].dense.dims
+Write-Host "Embedding dims returned: $dims"
 
 Write-Host "`n=== Level 7c: Digital AMC Non-AMC PDF Rejection Gate ===" -ForegroundColor Cyan
 $randomPdfB64 = New-SimplePdfBase64 "Certificate of Participation - Hackathon 2026" "Awarded to Sparsh Khanna for attending."
@@ -118,11 +119,15 @@ Write-Host "Created fresh ticket $tktId ($($tktRes.status))"
 
 # Generate sample old-part JPEG & upload as Tech (+910000022201) via /whatsapp/inbound
 Add-Type -AssemblyName System.Drawing
-$bmp = New-Object System.Drawing.Bitmap 360, 120
+$bmp = New-Object System.Drawing.Bitmap 480, 220
 $g = [System.Drawing.Graphics]::FromImage($bmp)
-$g.Clear([System.Drawing.Color]::White)
-$font = New-Object System.Drawing.Font("Arial", 14, [System.Drawing.FontStyle]::Bold)
-$g.DrawString("BURNT OVERLOAD RELAY (SKU-RLY-440)", $font, [System.Drawing.Brushes]::Black, 10, 45)
+$g.Clear([System.Drawing.Color]::FromArgb(240, 242, 245))
+$g.FillRectangle([System.Drawing.Brushes]::DimGray, 80, 35, 320, 120)
+$g.FillRectangle([System.Drawing.Brushes]::Black, 110, 55, 90, 75)
+$g.FillRectangle([System.Drawing.Brushes]::SaddleBrown, 215, 65, 60, 55)
+$g.FillRectangle([System.Drawing.Brushes]::DarkOrange, 300, 50, 70, 85)
+$font = New-Object System.Drawing.Font("Arial", 13, [System.Drawing.FontStyle]::Bold)
+$g.DrawString("BURNT OVERLOAD RELAY - SKU-RLY-440", $font, [System.Drawing.Brushes]::DarkRed, 55, 175)
 $g.Dispose()
 $tmpImg = Join-Path $env:TEMP "yantradesk_clean_part.jpg"
 $bmp.Save($tmpImg, [System.Drawing.Imaging.ImageFormat]::Jpeg)
