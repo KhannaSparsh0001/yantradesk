@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   Cog,
   FileText,
+  HelpCircle,
   LayoutDashboard,
   LogOut,
   Moon,
@@ -53,6 +54,7 @@ import {
   TicketDetail,
   VendorProfile,
 } from "@/lib/api";
+import { GuidedTour, type TourStep } from "@/components/GuidedTour";
 
 type Tab = "dashboard" | "tickets" | "qc" | "customers" | "contracts" | "inventory" | "audit";
 
@@ -73,6 +75,8 @@ export default function YantraDeskConsole() {
   const [password, setPassword] = useState("admin123");
 
   const [tab, setTab] = useState<Tab>("dashboard");
+  const [inventorySubTab, setInventorySubTab] = useState<"technicians" | "vendors" | "parts">("technicians");
+  const [tourOpen, setTourOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -155,7 +159,15 @@ export default function YantraDeskConsole() {
       setDarkMode(true);
       document.documentElement.classList.add("dark");
     }
+    if (saved && !localStorage.getItem("yd_tour_done")) {
+      setTourOpen(true);
+    }
   }, []);
+
+  function closeTour() {
+    setTourOpen(false);
+    localStorage.setItem("yd_tour_done", "1");
+  }
 
   function toggleTheme() {
     const next = !darkMode;
@@ -522,6 +534,84 @@ export default function YantraDeskConsole() {
 
   const pendingApprovals = tickets.filter((t) => t.status === "AWAITING_APPROVAL");
 
+  const tourSteps: TourStep[] = [
+    {
+      id: "dashboard",
+      selector: '[data-tour="dashboard"]',
+      title: "Operations Dashboard",
+      badge: "Overview",
+      description:
+        "Monitor live service tickets, Human-in-the-Loop (HITL) holds, blocked vendor overbilling, and SIE Guard telemetry at a glance.",
+      onEnter: () => setTab("dashboard"),
+    },
+    {
+      id: "tickets",
+      selector: '[data-tour="tickets"]',
+      title: "Tickets & HITL Approvals",
+      badge: "HITL Gate",
+      description:
+        "Out-of-warranty or PM-voided jobs pause in AWAITING_APPROVAL. Approve/Reject quotes here or click Inspect to view WhatsApp threads and SIE timelines.",
+      onEnter: () => setTab("tickets"),
+    },
+    {
+      id: "qc",
+      selector: '[data-tour="qc"]',
+      title: "3-Way QC Matrix",
+      badge: "Fraud Hold",
+      description:
+        "Cross-checks Approved Qty vs. Technician Consumed + Photo Proof vs. Vendor Invoice & Contracted Rate Card, freezing mismatched payouts.",
+      onEnter: () => setTab("qc"),
+    },
+    {
+      id: "customers",
+      selector: '[data-tour="customers"]',
+      title: "Customers, Assets & Fail-Safe Numbers",
+      badge: "Audit",
+      description:
+        "Manage B2B accounts, attach custom equipment types, and edit fail-safe demo phone numbers for live WhatsApp testing while preserving phone_history.",
+      onEnter: () => setTab("customers"),
+    },
+    {
+      id: "contracts",
+      selector: '[data-tour="contracts"]',
+      title: "Digital AMC & PDF Gate",
+      badge: "docling",
+      description:
+        "Upload a required signed AMC PDF to index coverage & PM clauses via SIE docling + BAAI/bge-m3. Non-AMC PDFs are automatically rejected.",
+      onEnter: () => setTab("contracts"),
+    },
+    {
+      id: "inventory",
+      selector: '[data-tour="inventory"]',
+      title: "Techs, Vendors & Spare Parts",
+      badge: "Catalog",
+      description:
+        "Switch between Field Technicians, Spare-Parts Vendors (with contracted SKU rates), and the Spare Parts Catalog using the sub-tabs.",
+      onEnter: () => {
+        setTab("inventory");
+        setInventorySubTab("technicians");
+      },
+    },
+    {
+      id: "audit",
+      selector: '[data-tour="audit"]',
+      title: "Live Agent Audit Feed",
+      badge: "SIE + Guard",
+      description:
+        "Inspect every SIE model call (Qwen3.5-4B, Qwen3-Reranker-0.6B, Qwen3Guard-Gen-4B), confidence score, and PASS/BLOCK verdict.",
+      onEnter: () => setTab("audit"),
+    },
+    {
+      id: "header",
+      selector: '[data-tour="header-controls"]',
+      title: "Live Poll, Theme & Replay",
+      badge: "Controls",
+      description:
+        "Toggle 5-second live polling, switch Light/Dark mode, or replay this Guided Tour anytime from the top bar.",
+      onEnter: () => setTab("dashboard"),
+    },
+  ];
+
   return (
     <div className="min-h-screen flex bg-slate-50 dark:bg-[#0b1120]">
       {/* Left Sidebar */}
@@ -618,7 +708,7 @@ export default function YantraDeskConsole() {
             {TAB_TITLES[tab]}
           </h1>
 
-          <div className="flex items-center gap-4 text-sm">
+          <div className="flex items-center gap-4 text-sm" data-tour="header-controls">
             <label className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
@@ -632,6 +722,10 @@ export default function YantraDeskConsole() {
               {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
               {darkMode ? "Light" : "Dark"}
             </Button>
+            <Button variant="secondary" size="sm" onClick={() => setTourOpen(true)} type="button">
+              <HelpCircle className="w-3.5 h-3.5" />
+              Guided Tour
+            </Button>
             <Button variant="secondary" size="sm" onClick={refreshAll}>
               <RefreshCw
                 className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
@@ -643,18 +737,20 @@ export default function YantraDeskConsole() {
 
         <main className="flex-1 p-6 space-y-6 overflow-y-auto">
           {tab === "dashboard" && (
-            <DashboardPanel
-              tickets={tickets}
-              disputes={disputes}
-              customers={customers}
-              auditFeed={auditFeed}
-              onNavigate={(nextTab) => setTab(nextTab)}
-              onInspectTicket={openTicket}
-            />
+            <div data-tour="dashboard">
+              <DashboardPanel
+                tickets={tickets}
+                disputes={disputes}
+                customers={customers}
+                auditFeed={auditFeed}
+                onNavigate={(nextTab) => setTab(nextTab)}
+                onInspectTicket={openTicket}
+              />
+            </div>
           )}
 
           {tab === "tickets" && (
-            <Card>
+            <Card data-tour="tickets">
               <CardHeader>
                 <CardTitle>
                   Service Tickets &amp; Human-in-the-Loop Approvals
@@ -742,10 +838,14 @@ export default function YantraDeskConsole() {
             </Card>
           )}
 
-          {tab === "qc" && <QcMatrix disputes={disputes} tickets={tickets} />}
+          {tab === "qc" && (
+            <div data-tour="qc">
+              <QcMatrix disputes={disputes} tickets={tickets} />
+            </div>
+          )}
 
           {tab === "customers" && (
-            <div className="grid lg:grid-cols-3 gap-6">
+            <div className="grid lg:grid-cols-3 gap-6" data-tour="customers">
               <Card className="lg:col-span-2">
                 <CardHeader>
                   <CardTitle>Customer Profiles &amp; Equipment Assets</CardTitle>
@@ -853,329 +953,486 @@ export default function YantraDeskConsole() {
           )}
 
           {tab === "contracts" && token && (
-            <ContractsPanel
-              token={token}
-              contracts={contracts}
-              customers={customers}
-              onIngested={refreshAll}
-            />
+            <div data-tour="contracts">
+              <ContractsPanel
+                token={token}
+                contracts={contracts}
+                customers={customers}
+                onIngested={refreshAll}
+              />
+            </div>
           )}
 
           {tab === "inventory" && (
-            <div className="grid lg:grid-cols-2 gap-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Field Technicians ({technicians.length})</CardTitle>
-                </CardHeader>
-                <CardContent className="p-0 divide-y divide-slate-200 dark:divide-slate-800/80">
-                  {technicians.map((t) => (
-                    <div key={t.id} className="p-4 text-xs flex items-center justify-between gap-2">
-                      <div className="space-y-1">
-                        <div className="font-semibold text-sm text-slate-900 dark:text-white">
-                          {t.name}{" "}
-                          <span className="text-slate-400 font-normal">
-                            ({t.zone})
-                          </span>
-                        </div>
-                        <div className="text-slate-500 dark:text-slate-400">
-                          {t.phone} · Lang: {t.preferred_language.toUpperCase()} ·
-                          Skills: {t.skills_json}
-                        </div>
-                      </div>
-                      <Button variant="secondary" size="sm" onClick={() => openTech(t.id)}>
-                        Edit
-                      </Button>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
+            <div className="space-y-5" data-tour="inventory">
+              <div className="inline-flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900/70">
+                <button
+                  type="button"
+                  onClick={() => setInventorySubTab("technicians")}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                    inventorySubTab === "technicians"
+                      ? "bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                  }`}
+                >
+                  Field Technicians ({technicians.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInventorySubTab("vendors")}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                    inventorySubTab === "vendors"
+                      ? "bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                  }`}
+                >
+                  Spare-Parts Vendors ({vendors.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInventorySubTab("parts")}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                    inventorySubTab === "parts"
+                      ? "bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                  }`}
+                >
+                  Spare Parts Catalog ({parts.length})
+                </button>
+              </div>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Spare-Parts Vendors ({vendors.length})</CardTitle>
-                </CardHeader>
-                <CardContent className="p-0 divide-y divide-slate-200 dark:divide-slate-800/80">
-                  {vendors.map((v) => (
-                    <div key={v.vendor_id} className="p-4 text-xs flex items-center justify-between gap-2">
-                      <div className="space-y-1">
-                        <div className="font-semibold text-sm text-slate-900 dark:text-white">
-                          {v.vendor_name}{" "}
-                          <span className="text-slate-400 font-mono font-normal">
-                            ({v.vendor_id})
-                          </span>
+              {inventorySubTab === "technicians" && (
+                <div className="grid lg:grid-cols-2 gap-6 items-start">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Field Technicians ({technicians.length})</CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-0 divide-y divide-slate-200 dark:divide-slate-800/80">
+                      {technicians.map((t) => {
+                        let skills: string[] = [];
+                        try {
+                          const parsed = JSON.parse(t.skills_json);
+                          if (Array.isArray(parsed)) skills = parsed.map(String);
+                        } catch {
+                          if (t.skills_json) skills = [t.skills_json];
+                        }
+                        return (
+                          <div key={t.id} className="p-4 text-xs flex items-center justify-between gap-3">
+                            <div className="space-y-1.5 min-w-0">
+                              <div className="font-semibold text-sm text-slate-900 dark:text-white">
+                                {t.name}{" "}
+                                <span className="text-slate-400 font-normal">
+                                  ({t.zone})
+                                </span>
+                              </div>
+                              <div className="text-slate-500 dark:text-slate-400">
+                                {t.phone} · Lang: {t.preferred_language.toUpperCase()}
+                              </div>
+                              {skills.length > 0 && (
+                                <div className="flex flex-wrap gap-1 pt-0.5">
+                                  {skills.map((s) => (
+                                    <Badge key={s} variant="default">
+                                      {s}
+                                    </Badge>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                            <Button variant="secondary" size="sm" onClick={() => openTech(t.id)}>
+                              Edit
+                            </Button>
+                          </div>
+                        );
+                      })}
+                    </CardContent>
+                  </Card>
+
+                  <Card className="h-fit">
+                    <CardHeader>
+                      <CardTitle>+ Add Field Technician</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <form onSubmit={handleCreateTech} className="space-y-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            Technician Name
+                          </label>
+                          <Input
+                            placeholder="e.g. Rajesh Verma"
+                            value={newTech.name}
+                            onChange={(e) =>
+                              setNewTech({ ...newTech, name: e.target.value })
+                            }
+                            required
+                          />
                         </div>
-                        <div className="text-slate-500 dark:text-slate-400">
-                          {v.vendor_phone} · Lang: {v.vendor_language.toUpperCase()} ·{" "}
-                          {v.sku_count} SKU(s)
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            WhatsApp Phone
+                          </label>
+                          <Input
+                            placeholder="+91..."
+                            value={newTech.phone}
+                            onChange={(e) =>
+                              setNewTech({ ...newTech, phone: e.target.value })
+                            }
+                            required
+                          />
                         </div>
-                      </div>
-                      <Button variant="secondary" size="sm" onClick={() => openVendor(v.vendor_id)}>
-                        Edit
-                      </Button>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-
-              <Card className="h-fit">
-                <CardHeader>
-                  <CardTitle>+ Add Field Technician</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <form onSubmit={handleCreateTech} className="space-y-3">
-                    <Input
-                      placeholder="Technician Name"
-                      value={newTech.name}
-                      onChange={(e) =>
-                        setNewTech({ ...newTech, name: e.target.value })
-                      }
-                      required
-                    />
-                    <Input
-                      placeholder="WhatsApp Phone (+91...)"
-                      value={newTech.phone}
-                      onChange={(e) =>
-                        setNewTech({ ...newTech, phone: e.target.value })
-                      }
-                      required
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <select
-                        value={newTech.preferred_language}
-                        onChange={(e) =>
-                          setNewTech({
-                            ...newTech,
-                            preferred_language: e.target.value,
-                          })
-                        }
-                        className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                      >
-                        <option value="hi">Hindi (hi)</option>
-                        <option value="mr">Marathi (mr)</option>
-                        <option value="en">English (en)</option>
-                      </select>
-                      <Input
-                        placeholder="Zone (e.g. Pune, Bhiwandi)"
-                        value={newTech.zone}
-                        onChange={(e) =>
-                          setNewTech({ ...newTech, zone: e.target.value })
-                        }
-                        required
-                      />
-                    </div>
-                    <Input
-                      placeholder="Skills (comma-separated: Chiller, Boiler, DG_Set)"
-                      value={newTech.skills}
-                      onChange={(e) =>
-                        setNewTech({ ...newTech, skills: e.target.value })
-                      }
-                    />
-                    <Button type="submit" className="w-full">
-                      Add Technician
-                    </Button>
-                  </form>
-                </CardContent>
-              </Card>
-
-              <Card className="h-fit">
-                <CardHeader>
-                  <CardTitle>+ Add Spare-Parts Vendor</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <form onSubmit={handleCreateVendor} className="space-y-3">
-                    <Input
-                      placeholder="Vendor Name (e.g. Bharat Spares)"
-                      value={newVendor.vendor_name}
-                      onChange={(e) =>
-                        setNewVendor({ ...newVendor, vendor_name: e.target.value })
-                      }
-                      required
-                    />
-                    <Input
-                      placeholder="WhatsApp Phone (+91...)"
-                      value={newVendor.vendor_phone}
-                      onChange={(e) =>
-                        setNewVendor({ ...newVendor, vendor_phone: e.target.value })
-                      }
-                      required
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <select
-                        value={newVendor.vendor_language}
-                        onChange={(e) =>
-                          setNewVendor({
-                            ...newVendor,
-                            vendor_language: e.target.value,
-                          })
-                        }
-                        className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                      >
-                        <option value="hi">Hindi (hi)</option>
-                        <option value="mr">Marathi (mr)</option>
-                        <option value="en">English (en)</option>
-                      </select>
-                      <select
-                        value={newVendor.sku}
-                        onChange={(e) =>
-                          setNewVendor({ ...newVendor, sku: e.target.value })
-                        }
-                        className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                      >
-                        {parts.map((p) => (
-                          <option key={p.sku} value={p.sku}>
-                            {p.sku} · {p.part_name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <Input
-                        type="number"
-                        min={1}
-                        placeholder="Contracted Rate (₹)"
-                        value={newVendor.contracted_rate}
-                        onChange={(e) =>
-                          setNewVendor({
-                            ...newVendor,
-                            contracted_rate: e.target.value,
-                          })
-                        }
-                        required
-                      />
-                      <Input
-                        type="number"
-                        min={1}
-                        placeholder="Lead Time (hrs)"
-                        value={newVendor.lead_time_hours}
-                        onChange={(e) =>
-                          setNewVendor({
-                            ...newVendor,
-                            lead_time_hours: e.target.value,
-                          })
-                        }
-                        required
-                      />
-                    </div>
-                    <Button type="submit" className="w-full">
-                      Add Vendor
-                    </Button>
-                  </form>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Spare Parts Catalog ({parts.length})</CardTitle>
-                </CardHeader>
-                <CardContent className="p-0 divide-y divide-slate-200 dark:divide-slate-800/80">
-                  {parts.map((p) => (
-                    <div key={p.sku} className="p-4 text-xs space-y-1">
-                      <div className="flex justify-between font-semibold text-sm text-slate-900 dark:text-white">
-                        <span>{p.part_name}</span>
-                        <span className="font-mono text-amber-600 dark:text-amber-300">
-                          {p.sku}
-                        </span>
-                      </div>
-                      <div className="text-slate-500 dark:text-slate-400">
-                        Stock: {p.stock_qty} · MRP: ₹{p.customer_mrp} ·{" "}
-                        {p.category}
-                      </div>
-                      {p.aliases_text && (
-                        <div className="text-[11px] text-slate-400 truncate">
-                          Aliases: {p.aliases_text}
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              Language
+                            </label>
+                            <select
+                              value={newTech.preferred_language}
+                              onChange={(e) =>
+                                setNewTech({
+                                  ...newTech,
+                                  preferred_language: e.target.value,
+                                })
+                              }
+                              className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                            >
+                              <option value="hi">Hindi (hi)</option>
+                              <option value="mr">Marathi (mr)</option>
+                              <option value="en">English (en)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              Service Zone
+                            </label>
+                            <Input
+                              placeholder="e.g. Pune, Bhiwandi"
+                              value={newTech.zone}
+                              onChange={(e) =>
+                                setNewTech({ ...newTech, zone: e.target.value })
+                              }
+                              required
+                            />
+                          </div>
                         </div>
-                      )}
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            Skills (comma-separated)
+                          </label>
+                          <Input
+                            placeholder="Chiller, Boiler, DG_Set"
+                            value={newTech.skills}
+                            onChange={(e) =>
+                              setNewTech({ ...newTech, skills: e.target.value })
+                            }
+                          />
+                        </div>
+                        <Button type="submit" className="w-full">
+                          Add Technician
+                        </Button>
+                      </form>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
 
-              <Card className="h-fit">
-                <CardHeader>
-                  <CardTitle>+ Add Custom Spare Part</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <form onSubmit={handleCreatePart} className="space-y-3">
-                    <Input
-                      placeholder="SKU (e.g. SKU-VLT-900)"
-                      value={newPart.sku}
-                      onChange={(e) =>
-                        setNewPart({ ...newPart, sku: e.target.value })
-                      }
-                      required
-                    />
-                    <Input
-                      placeholder="Part Name (e.g. V-Belt Heavy Duty)"
-                      value={newPart.part_name}
-                      onChange={(e) =>
-                        setNewPart({ ...newPart, part_name: e.target.value })
-                      }
-                      required
-                    />
-                    <Input
-                      placeholder="Colloquial Aliases (belt toot gaya, v-belt)"
-                      value={newPart.aliases_text}
-                      onChange={(e) =>
-                        setNewPart({ ...newPart, aliases_text: e.target.value })
-                      }
-                    />
-                    <Input
-                      list="part-categories"
-                      placeholder="Category (Electrical, Mechanical, Consumable)"
-                      value={newPart.category}
-                      onChange={(e) =>
-                        setNewPart({ ...newPart, category: e.target.value })
-                      }
-                    />
-                    <datalist id="part-categories">
-                      <option value="Electrical" />
-                      <option value="Mechanical" />
-                      <option value="Consumable" />
-                      <option value="Hydraulic" />
-                    </datalist>
-                    <div className="grid grid-cols-3 gap-2">
-                      <Input
-                        type="number"
-                        placeholder="Stock"
-                        value={newPart.stock_qty}
-                        onChange={(e) =>
-                          setNewPart({ ...newPart, stock_qty: e.target.value })
-                        }
-                      />
-                      <Input
-                        type="number"
-                        placeholder="MRP ₹"
-                        value={newPart.customer_mrp}
-                        onChange={(e) =>
-                          setNewPart({
-                            ...newPart,
-                            customer_mrp: e.target.value,
-                          })
-                        }
-                      />
-                      <Input
-                        type="number"
-                        placeholder="Vendor ₹"
-                        value={newPart.contracted_rate}
-                        onChange={(e) =>
-                          setNewPart({
-                            ...newPart,
-                            contracted_rate: e.target.value,
-                          })
-                        }
-                      />
-                    </div>
-                    <Button type="submit" className="w-full">
-                      Save Part &amp; Rate Card
-                    </Button>
-                  </form>
-                </CardContent>
-              </Card>
+              {inventorySubTab === "vendors" && (
+                <div className="grid lg:grid-cols-2 gap-6 items-start">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Spare-Parts Vendors ({vendors.length})</CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-0 divide-y divide-slate-200 dark:divide-slate-800/80">
+                      {vendors.map((v) => (
+                        <div key={v.vendor_id} className="p-4 text-xs flex items-center justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="font-semibold text-sm text-slate-900 dark:text-white">
+                              {v.vendor_name}{" "}
+                              <span className="text-slate-400 font-mono font-normal">
+                                ({v.vendor_id})
+                              </span>
+                            </div>
+                            <div className="text-slate-500 dark:text-slate-400">
+                              {v.vendor_phone} · Lang: {v.vendor_language.toUpperCase()} ·{" "}
+                              {v.sku_count} SKU(s)
+                            </div>
+                          </div>
+                          <Button variant="secondary" size="sm" onClick={() => openVendor(v.vendor_id)}>
+                            Edit
+                          </Button>
+                        </div>
+                      ))}
+                    </CardContent>
+                  </Card>
+
+                  <Card className="h-fit">
+                    <CardHeader>
+                      <CardTitle>+ Add Spare-Parts Vendor</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <form onSubmit={handleCreateVendor} className="space-y-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            Vendor Name
+                          </label>
+                          <Input
+                            placeholder="e.g. Bharat Spares"
+                            value={newVendor.vendor_name}
+                            onChange={(e) =>
+                              setNewVendor({ ...newVendor, vendor_name: e.target.value })
+                            }
+                            required
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            WhatsApp Phone
+                          </label>
+                          <Input
+                            placeholder="+91..."
+                            value={newVendor.vendor_phone}
+                            onChange={(e) =>
+                              setNewVendor({ ...newVendor, vendor_phone: e.target.value })
+                            }
+                            required
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              Language
+                            </label>
+                            <select
+                              value={newVendor.vendor_language}
+                              onChange={(e) =>
+                                setNewVendor({
+                                  ...newVendor,
+                                  vendor_language: e.target.value,
+                                })
+                              }
+                              className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                            >
+                              <option value="hi">Hindi (hi)</option>
+                              <option value="mr">Marathi (mr)</option>
+                              <option value="en">English (en)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              Initial Rate-Card SKU
+                            </label>
+                            <select
+                              value={newVendor.sku}
+                              onChange={(e) =>
+                                setNewVendor({ ...newVendor, sku: e.target.value })
+                              }
+                              className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                            >
+                              {parts.map((p) => (
+                                <option key={p.sku} value={p.sku}>
+                                  {p.sku} · {p.part_name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              Contracted Rate (₹)
+                            </label>
+                            <Input
+                              type="number"
+                              min={1}
+                              placeholder="3100"
+                              value={newVendor.contracted_rate}
+                              onChange={(e) =>
+                                setNewVendor({
+                                  ...newVendor,
+                                  contracted_rate: e.target.value,
+                                })
+                              }
+                              required
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              Lead Time (hrs)
+                            </label>
+                            <Input
+                              type="number"
+                              min={1}
+                              placeholder="4"
+                              value={newVendor.lead_time_hours}
+                              onChange={(e) =>
+                                setNewVendor({
+                                  ...newVendor,
+                                  lead_time_hours: e.target.value,
+                                })
+                              }
+                              required
+                            />
+                          </div>
+                        </div>
+                        <Button type="submit" className="w-full">
+                          Add Vendor
+                        </Button>
+                      </form>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
+
+              {inventorySubTab === "parts" && (
+                <div className="grid lg:grid-cols-2 gap-6 items-start">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Spare Parts Catalog ({parts.length})</CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-0 divide-y divide-slate-200 dark:divide-slate-800/80">
+                      {parts.map((p) => (
+                        <div key={p.sku} className="p-4 text-xs space-y-1">
+                          <div className="flex justify-between font-semibold text-sm text-slate-900 dark:text-white">
+                            <span>{p.part_name}</span>
+                            <span className="font-mono text-amber-600 dark:text-amber-300">
+                              {p.sku}
+                            </span>
+                          </div>
+                          <div className="text-slate-500 dark:text-slate-400">
+                            Stock: {p.stock_qty} · MRP: ₹{p.customer_mrp} ·{" "}
+                            {p.category}
+                          </div>
+                          {p.aliases_text && (
+                            <div className="text-[11px] text-slate-400 truncate">
+                              Aliases: {p.aliases_text}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </CardContent>
+                  </Card>
+
+                  <Card className="h-fit">
+                    <CardHeader>
+                      <CardTitle>+ Add Custom Spare Part</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <form onSubmit={handleCreatePart} className="space-y-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            Part SKU
+                          </label>
+                          <Input
+                            placeholder="e.g. SKU-VLT-900"
+                            value={newPart.sku}
+                            onChange={(e) =>
+                              setNewPart({ ...newPart, sku: e.target.value })
+                            }
+                            required
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            Part Name
+                          </label>
+                          <Input
+                            placeholder="e.g. V-Belt Heavy Duty"
+                            value={newPart.part_name}
+                            onChange={(e) =>
+                              setNewPart({ ...newPart, part_name: e.target.value })
+                            }
+                            required
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            Colloquial Aliases
+                          </label>
+                          <Input
+                            placeholder="belt toot gaya, v-belt"
+                            value={newPart.aliases_text}
+                            onChange={(e) =>
+                              setNewPart({ ...newPart, aliases_text: e.target.value })
+                            }
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            Category
+                          </label>
+                          <Input
+                            list="part-categories"
+                            placeholder="Electrical, Mechanical, Consumable"
+                            value={newPart.category}
+                            onChange={(e) =>
+                              setNewPart({ ...newPart, category: e.target.value })
+                            }
+                          />
+                          <datalist id="part-categories">
+                            <option value="Electrical" />
+                            <option value="Mechanical" />
+                            <option value="Consumable" />
+                            <option value="Hydraulic" />
+                          </datalist>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2.5">
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              Stock Qty
+                            </label>
+                            <Input
+                              type="number"
+                              placeholder="5"
+                              value={newPart.stock_qty}
+                              onChange={(e) =>
+                                setNewPart({ ...newPart, stock_qty: e.target.value })
+                              }
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              Customer MRP (₹)
+                            </label>
+                            <Input
+                              type="number"
+                              placeholder="2500"
+                              value={newPart.customer_mrp}
+                              onChange={(e) =>
+                                setNewPart({
+                                  ...newPart,
+                                  customer_mrp: e.target.value,
+                                })
+                              }
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              Vendor Rate (₹)
+                            </label>
+                            <Input
+                              type="number"
+                              placeholder="1900"
+                              value={newPart.contracted_rate}
+                              onChange={(e) =>
+                                setNewPart({
+                                  ...newPart,
+                                  contracted_rate: e.target.value,
+                                })
+                              }
+                            />
+                          </div>
+                        </div>
+                        <Button type="submit" className="w-full">
+                          Save Part &amp; Rate Card
+                        </Button>
+                      </form>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
             </div>
           )}
 
           {tab === "audit" && (
-            <div className="space-y-2.5">
+            <div className="space-y-2.5" data-tour="audit">
               {auditFeed.map((a) => (
                 <Card key={a.id}>
                   <CardContent className="p-4 text-xs space-y-1.5">
@@ -1506,6 +1763,8 @@ export default function YantraDeskConsole() {
           )}
         </DialogContent>
       </Dialog>
+
+      <GuidedTour open={tourOpen} onClose={closeTour} steps={tourSteps} />
     </div>
   );
 }
