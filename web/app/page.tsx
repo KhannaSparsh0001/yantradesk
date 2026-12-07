@@ -103,6 +103,15 @@ export default function YantraDeskConsole() {
     equipment_type: "Chiller",
     install_date: "2026-01-01",
   });
+  const [newPart, setNewPart] = useState({
+    sku: "",
+    part_name: "",
+    aliases_text: "",
+    category: "Mechanical",
+    stock_qty: "5",
+    customer_mrp: "2500",
+    contracted_rate: "1900",
+  });
   const [editCredit, setEditCredit] = useState("");
 
   useEffect(() => {
@@ -276,6 +285,37 @@ export default function YantraDeskConsole() {
       await openCustomer(selectedCustomer.customer.id);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Attach asset failed");
+    }
+  }
+
+  async function handleCreatePart(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    try {
+      await api.createPart(token, {
+        sku: newPart.sku,
+        part_name: newPart.part_name,
+        aliases_text: newPart.aliases_text,
+        category: newPart.category,
+        stock_qty: Number(newPart.stock_qty) || 0,
+        customer_mrp: Number(newPart.customer_mrp) || 0,
+        contracted_rate: newPart.contracted_rate
+          ? Number(newPart.contracted_rate)
+          : undefined,
+      });
+      toast.success(`Spare part ${newPart.sku} added to catalog & rate card`);
+      setNewPart({
+        sku: "",
+        part_name: "",
+        aliases_text: "",
+        category: "Mechanical",
+        stock_qty: "5",
+        customer_mrp: "2500",
+        contracted_rate: "1900",
+      });
+      await refreshAll();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Add part failed");
     }
   }
 
@@ -670,21 +710,21 @@ export default function YantraDeskConsole() {
           )}
 
           {tab === "inventory" && (
-            <div className="grid md:grid-cols-2 gap-6">
+            <div className="grid lg:grid-cols-3 gap-6">
               <Card>
                 <CardHeader>
                   <CardTitle>Field Technicians</CardTitle>
                 </CardHeader>
-                <CardContent className="p-0 divide-y divide-slate-800/80">
+                <CardContent className="p-0 divide-y divide-slate-200 dark:divide-slate-800/80">
                   {technicians.map((t) => (
                     <div key={t.id} className="p-4 text-xs space-y-1">
-                      <div className="font-semibold text-sm text-white">
+                      <div className="font-semibold text-sm text-slate-900 dark:text-white">
                         {t.name}{" "}
                         <span className="text-slate-400 font-normal">
                           ({t.zone})
                         </span>
                       </div>
-                      <div className="text-slate-400">
+                      <div className="text-slate-500 dark:text-slate-400">
                         {t.phone} · Lang: {t.preferred_language.toUpperCase()} ·
                         Skills: {t.skills_json}
                       </div>
@@ -697,19 +737,108 @@ export default function YantraDeskConsole() {
                 <CardHeader>
                   <CardTitle>Spare Parts Catalog</CardTitle>
                 </CardHeader>
-                <CardContent className="p-0 divide-y divide-slate-800/80">
+                <CardContent className="p-0 divide-y divide-slate-200 dark:divide-slate-800/80">
                   {parts.map((p) => (
                     <div key={p.sku} className="p-4 text-xs space-y-1">
-                      <div className="flex justify-between font-semibold text-sm text-white">
+                      <div className="flex justify-between font-semibold text-sm text-slate-900 dark:text-white">
                         <span>{p.part_name}</span>
-                        <span className="font-mono text-amber-300">{p.sku}</span>
+                        <span className="font-mono text-amber-600 dark:text-amber-300">
+                          {p.sku}
+                        </span>
                       </div>
-                      <div className="text-slate-400">
+                      <div className="text-slate-500 dark:text-slate-400">
                         Stock: {p.stock_qty} · MRP: ₹{p.customer_mrp} ·{" "}
                         {p.category}
                       </div>
+                      {p.aliases_text && (
+                        <div className="text-[11px] text-slate-400 truncate">
+                          Aliases: {p.aliases_text}
+                        </div>
+                      )}
                     </div>
                   ))}
+                </CardContent>
+              </Card>
+
+              <Card className="h-fit">
+                <CardHeader>
+                  <CardTitle>+ Add Custom Spare Part</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <form onSubmit={handleCreatePart} className="space-y-3">
+                    <Input
+                      placeholder="SKU (e.g. SKU-VLT-900)"
+                      value={newPart.sku}
+                      onChange={(e) =>
+                        setNewPart({ ...newPart, sku: e.target.value })
+                      }
+                      required
+                    />
+                    <Input
+                      placeholder="Part Name (e.g. V-Belt Heavy Duty)"
+                      value={newPart.part_name}
+                      onChange={(e) =>
+                        setNewPart({ ...newPart, part_name: e.target.value })
+                      }
+                      required
+                    />
+                    <Input
+                      placeholder="Colloquial Aliases (belt toot gaya, v-belt)"
+                      value={newPart.aliases_text}
+                      onChange={(e) =>
+                        setNewPart({ ...newPart, aliases_text: e.target.value })
+                      }
+                    />
+                    <Input
+                      list="part-categories"
+                      placeholder="Category (Electrical, Mechanical, Consumable)"
+                      value={newPart.category}
+                      onChange={(e) =>
+                        setNewPart({ ...newPart, category: e.target.value })
+                      }
+                    />
+                    <datalist id="part-categories">
+                      <option value="Electrical" />
+                      <option value="Mechanical" />
+                      <option value="Consumable" />
+                      <option value="Hydraulic" />
+                    </datalist>
+                    <div className="grid grid-cols-3 gap-2">
+                      <Input
+                        type="number"
+                        placeholder="Stock"
+                        value={newPart.stock_qty}
+                        onChange={(e) =>
+                          setNewPart({ ...newPart, stock_qty: e.target.value })
+                        }
+                      />
+                      <Input
+                        type="number"
+                        placeholder="MRP ₹"
+                        value={newPart.customer_mrp}
+                        onChange={(e) =>
+                          setNewPart({
+                            ...newPart,
+                            customer_mrp: e.target.value,
+                          })
+                        }
+                      />
+                      <Input
+                        type="number"
+                        placeholder="Vendor ₹"
+                        value={newPart.contracted_rate}
+                        onChange={(e) =>
+                          setNewPart({
+                            ...newPart,
+                            contracted_rate: e.target.value,
+                          })
+                        }
+                      />
+                    </div>
+                    <Button type="submit" className="w-full">
+                      Save Part &amp; Rate Card
+                    </Button>
+                  </form>
                 </CardContent>
               </Card>
             </div>
@@ -821,18 +950,23 @@ export default function YantraDeskConsole() {
                   }
                   required
                 />
-                <select
+                <Input
+                  list="equipment-presets"
+                  placeholder="Equipment Type (e.g. Chiller, Boiler, CNC)"
                   value={newAsset.equipment_type}
                   onChange={(e) =>
                     setNewAsset({ ...newAsset, equipment_type: e.target.value })
                   }
-                  className="h-9 rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white"
-                >
-                  <option value="Chiller">Chiller</option>
-                  <option value="DG_Set">DG_Set</option>
-                  <option value="Compressor">Compressor</option>
-                  <option value="HVAC">HVAC</option>
-                </select>
+                  required
+                />
+                <datalist id="equipment-presets">
+                  <option value="Chiller" />
+                  <option value="DG_Set" />
+                  <option value="Compressor" />
+                  <option value="HVAC" />
+                  <option value="Boiler" />
+                  <option value="Transformer" />
+                </datalist>
                 <Button type="submit" variant="success">
                   + Attach Asset
                 </Button>

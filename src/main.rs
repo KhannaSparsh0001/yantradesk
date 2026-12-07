@@ -106,7 +106,10 @@ async fn main() {
         .route("/audit/feed", get(api::audit::get_audit_feed))
         .route("/audit/{ticket_id}", get(api::audit::get_ticket_audit))
         .route("/technicians", get(api::audit::list_technicians))
-        .route("/parts", get(api::audit::list_parts))
+        .route(
+            "/parts",
+            get(api::audit::list_parts).post(api::audit::create_part),
+        )
         .route("/purchase-orders", get(api::audit::list_purchase_orders))
         .route(
             "/whatsapp/inbound",

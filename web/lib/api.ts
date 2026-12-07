@@ -213,6 +213,22 @@ export const api = {
   listTechnicians: (token: string) =>
     apiFetch<Technician[]>("/technicians", token),
   listParts: (token: string) => apiFetch<PartCatalogItem[]>("/parts", token),
+  createPart: (
+    token: string,
+    data: {
+      sku: string;
+      part_name: string;
+      aliases_text: string;
+      category: string;
+      stock_qty: number;
+      customer_mrp: number;
+      contracted_rate?: number;
+    }
+  ) =>
+    apiFetch<PartCatalogItem>("/parts", token, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
   listContracts: (token: string) =>
     apiFetch<ContractWithClauses[]>("/contracts", token),
   ingestContract: (

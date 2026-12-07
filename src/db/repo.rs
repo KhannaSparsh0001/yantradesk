@@ -827,3 +827,62 @@ pub async fn record_ticket_closure(
     tx.commit().await?;
     Ok(())
 }
+
+pub async fn upsert_part_with_rate_card(
+    pool: &SqlitePool,
+    sku: &str,
+    part_name: &str,
+    aliases_text: &str,
+    category: &str,
+    stock_qty: i64,
+    customer_mrp: f64,
+    contracted_rate: Option<f64>,
+) -> Result<PartCatalogItem, AppError> {
+    let mut tx = pool.begin().await?;
+
+    sqlx::query(
+        r#"
+        INSERT INTO parts_catalog (sku, part_name, aliases_text, category, stock_qty, customer_mrp)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(sku) DO UPDATE SET
+            part_name = excluded.part_name,
+            aliases_text = excluded.aliases_text,
+            category = excluded.category,
+            stock_qty = excluded.stock_qty,
+            customer_mrp = excluded.customer_mrp
+        "#,
+    )
+    .bind(sku)
+    .bind(part_name)
+    .bind(aliases_text)
+    .bind(category)
+    .bind(stock_qty)
+    .bind(customer_mrp)
+    .execute(&mut *tx)
+    .await?;
+
+    if let Some(rate) = contracted_rate {
+        let rc_id = format!("rc-{}", &Uuid::new_v4().to_string()[..8]);
+        sqlx::query(
+            r#"
+            INSERT INTO vendor_rate_cards (
+                id, vendor_id, vendor_name, vendor_phone, vendor_language, sku, contracted_rate, lead_time_hours
+            )
+            VALUES (?, 'vend-001', 'Mahalaxmi Industrial Spares', '+919840011101', 'hi', ?, ?, 4)
+            "#,
+        )
+        .bind(&rc_id)
+        .bind(sku)
+        .bind(rate)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    tx.commit().await?;
+
+    let item = sqlx::query_as::<_, PartCatalogItem>("SELECT * FROM parts_catalog WHERE sku = ?")
+        .bind(sku)
+        .fetch_one(pool)
+        .await?;
+    Ok(item)
+}
