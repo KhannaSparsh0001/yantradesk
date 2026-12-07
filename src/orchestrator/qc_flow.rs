@@ -306,6 +306,51 @@ pub async fn process_vendor_message(
 
     repo::update_ticket_status(&state.db, &ticket.id, new_ticket_status).await?;
 
+    if report.qc_status == QcStatus::Passed {
+        if let Some(asset_id) = ticket.asset_id.as_deref() {
+            let sku_qtys: Vec<(&str, i64)> = tech_consumed
+                .iter()
+                .map(|p| (p.sku.as_str(), p.qty))
+                .collect();
+            let consumed_json = json!(tech_consumed).to_string();
+            let summary = ticket
+                .fault_summary
+                .as_deref()
+                .unwrap_or("Breakdown repair completed and QC verified");
+
+            repo::record_ticket_closure(
+                &state.db,
+                asset_id,
+                &ticket.id,
+                summary,
+                &consumed_json,
+                &sku_qtys,
+                ticket.assigned_tech_id.as_deref(),
+            )
+            .await?;
+
+            let _ = repo::append_audit_log(
+                &state.db,
+                AuditEntry {
+                    ticket_id: Some(&ticket.id),
+                    actor_id: Some("yantradesk-agent"),
+                    stage: "STAGE_5_CLOSURE_LEDGER",
+                    sie_model_used: None,
+                    confidence_score: None,
+                    rule_evaluated: Some("HISTORY_AND_STOCK_UPDATED"),
+                    decision_summary: &format!(
+                        "Recorded breakdown history for asset {} and decremented stock for {} part(s)",
+                        asset_id,
+                        sku_qtys.len()
+                    ),
+                    guard_passed: None,
+                    raw_json_payload: &consumed_json,
+                },
+            )
+            .await;
+        }
+    }
+
     let _ = repo::append_audit_log(
         &state.db,
         AuditEntry {

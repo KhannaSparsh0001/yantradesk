@@ -781,3 +781,49 @@ pub async fn list_messages_for_ticket(
     .await?;
     Ok(rows)
 }
+
+pub async fn record_ticket_closure(
+    pool: &SqlitePool,
+    asset_id: &str,
+    ticket_id: &str,
+    fault_summary: &str,
+    parts_consumed_json: &str,
+    parts_skus_qty: &[(&str, i64)],
+    technician_id: Option<&str>,
+) -> Result<(), AppError> {
+    let id = format!("hist-{}", &Uuid::new_v4().to_string()[..8]);
+    let now = Utc::now().to_rfc3339();
+    let mut tx = pool.begin().await?;
+
+    sqlx::query(
+        r#"
+        INSERT INTO service_history (
+            id, asset_id, ticket_id, service_type, fault_summary,
+            parts_replaced_json, technician_id, completed_at
+        )
+        VALUES (?, ?, ?, 'BREAKDOWN', ?, ?, ?, ?)
+        "#,
+    )
+    .bind(&id)
+    .bind(asset_id)
+    .bind(ticket_id)
+    .bind(fault_summary)
+    .bind(parts_consumed_json)
+    .bind(technician_id)
+    .bind(&now)
+    .execute(&mut *tx)
+    .await?;
+
+    for (sku, qty) in parts_skus_qty {
+        sqlx::query(
+            "UPDATE parts_catalog SET stock_qty = MAX(0, stock_qty - ?) WHERE sku = ?",
+        )
+        .bind(qty)
+        .bind(sku)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    tx.commit().await?;
+    Ok(())
+}
