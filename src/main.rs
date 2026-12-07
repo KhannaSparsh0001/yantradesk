@@ -105,7 +105,10 @@ async fn main() {
         .route("/qc/disputes", get(api::audit::list_qc_disputes))
         .route("/audit/feed", get(api::audit::get_audit_feed))
         .route("/audit/{ticket_id}", get(api::audit::get_ticket_audit))
-        .route("/technicians", get(api::audit::list_technicians))
+        .route(
+            "/technicians",
+            get(api::audit::list_technicians).post(api::audit::create_technician),
+        )
         .route(
             "/parts",
             get(api::audit::list_parts).post(api::audit::create_part),

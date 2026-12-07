@@ -886,3 +886,39 @@ pub async fn upsert_part_with_rate_card(
         .await?;
     Ok(item)
 }
+
+pub async fn create_technician(
+    pool: &SqlitePool,
+    name: &str,
+    phone: &str,
+    preferred_language: &str,
+    skills_json: &str,
+    zone: &str,
+) -> Result<Technician, AppError> {
+    let id = format!("tech-{}", &Uuid::new_v4().to_string()[..8]);
+    let now = Utc::now().to_rfc3339();
+
+    sqlx::query(
+        r#"
+        INSERT INTO technicians (
+            id, name, phone, preferred_language, skills_json, zone, active_slots_json, created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, '[]', ?)
+        "#,
+    )
+    .bind(&id)
+    .bind(name)
+    .bind(phone)
+    .bind(preferred_language)
+    .bind(skills_json)
+    .bind(zone)
+    .bind(&now)
+    .execute(pool)
+    .await?;
+
+    let tech = sqlx::query_as::<_, Technician>("SELECT * FROM technicians WHERE id = ?")
+        .bind(&id)
+        .fetch_one(pool)
+        .await?;
+    Ok(tech)
+}

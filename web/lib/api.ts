@@ -212,6 +212,20 @@ export const api = {
     }),
   listTechnicians: (token: string) =>
     apiFetch<Technician[]>("/technicians", token),
+  createTechnician: (
+    token: string,
+    data: {
+      name: string;
+      phone: string;
+      preferred_language: string;
+      skills: string[];
+      zone: string;
+    }
+  ) =>
+    apiFetch<Technician>("/technicians", token, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
   listParts: (token: string) => apiFetch<PartCatalogItem[]>("/parts", token),
   createPart: (
     token: string,

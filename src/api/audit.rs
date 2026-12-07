@@ -35,6 +35,21 @@ fn default_cat() -> String {
     "Mechanical".to_string()
 }
 
+#[derive(Debug, Deserialize)]
+pub struct CreateTechnicianRequest {
+    pub name: String,
+    pub phone: String,
+    #[serde(default = "default_tech_lang")]
+    pub preferred_language: String,
+    #[serde(default)]
+    pub skills: Vec<String>,
+    pub zone: String,
+}
+
+fn default_tech_lang() -> String {
+    "hi".to_string()
+}
+
 pub async fn list_qc_disputes(
     _sup: AuthSupervisor,
     State(state): State<AppState>,
@@ -66,6 +81,50 @@ pub async fn list_technicians(
 ) -> Result<Json<Vec<Technician>>, AppError> {
     let rows = repo::list_technicians(&state.db).await?;
     Ok(Json(rows))
+}
+
+pub async fn create_technician(
+    sup: AuthSupervisor,
+    State(state): State<AppState>,
+    Json(req): Json<CreateTechnicianRequest>,
+) -> Result<(StatusCode, Json<Technician>), AppError> {
+    if req.name.trim().is_empty() || req.phone.trim().is_empty() {
+        return Err(AppError::BadRequest(
+            "name and phone are required".to_string(),
+        ));
+    }
+
+    let skills_json = json!(req.skills).to_string();
+    let created = repo::create_technician(
+        &state.db,
+        req.name.trim(),
+        req.phone.trim(),
+        req.preferred_language.trim(),
+        &skills_json,
+        req.zone.trim(),
+    )
+    .await?;
+
+    let _ = repo::append_audit_log(
+        &state.db,
+        AuditEntry {
+            ticket_id: None,
+            actor_id: Some(&sup.id),
+            stage: "TECHNICIAN_PROFILE",
+            sie_model_used: None,
+            confidence_score: None,
+            rule_evaluated: Some("TECHNICIAN_CREATED"),
+            decision_summary: &format!(
+                "Added technician {} ({}) in zone {}",
+                created.name, created.id, created.zone
+            ),
+            guard_passed: None,
+            raw_json_payload: &json!(created).to_string(),
+        },
+    )
+    .await;
+
+    Ok((StatusCode::CREATED, Json(created)))
 }
 
 pub async fn list_parts(

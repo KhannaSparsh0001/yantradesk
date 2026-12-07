@@ -112,6 +112,13 @@ export default function YantraDeskConsole() {
     customer_mrp: "2500",
     contracted_rate: "1900",
   });
+  const [newTech, setNewTech] = useState({
+    name: "",
+    phone: "",
+    preferred_language: "hi",
+    zone: "",
+    skills: "Chiller, HVAC",
+  });
   const [editCredit, setEditCredit] = useState("");
 
   useEffect(() => {
@@ -316,6 +323,35 @@ export default function YantraDeskConsole() {
       await refreshAll();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Add part failed");
+    }
+  }
+
+  async function handleCreateTech(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    try {
+      const skills = newTech.skills
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      await api.createTechnician(token, {
+        name: newTech.name,
+        phone: newTech.phone,
+        preferred_language: newTech.preferred_language,
+        zone: newTech.zone,
+        skills,
+      });
+      toast.success(`Technician ${newTech.name} added`);
+      setNewTech({
+        name: "",
+        phone: "",
+        preferred_language: "hi",
+        zone: "",
+        skills: "Chiller, HVAC",
+      });
+      await refreshAll();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Add technician failed");
     }
   }
 
@@ -710,10 +746,10 @@ export default function YantraDeskConsole() {
           )}
 
           {tab === "inventory" && (
-            <div className="grid lg:grid-cols-3 gap-6">
+            <div className="grid lg:grid-cols-2 gap-6">
               <Card>
                 <CardHeader>
-                  <CardTitle>Field Technicians</CardTitle>
+                  <CardTitle>Field Technicians ({technicians.length})</CardTitle>
                 </CardHeader>
                 <CardContent className="p-0 divide-y divide-slate-200 dark:divide-slate-800/80">
                   {technicians.map((t) => (
@@ -733,9 +769,69 @@ export default function YantraDeskConsole() {
                 </CardContent>
               </Card>
 
+              <Card className="h-fit">
+                <CardHeader>
+                  <CardTitle>+ Add Field Technician</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <form onSubmit={handleCreateTech} className="space-y-3">
+                    <Input
+                      placeholder="Technician Name"
+                      value={newTech.name}
+                      onChange={(e) =>
+                        setNewTech({ ...newTech, name: e.target.value })
+                      }
+                      required
+                    />
+                    <Input
+                      placeholder="WhatsApp Phone (+91...)"
+                      value={newTech.phone}
+                      onChange={(e) =>
+                        setNewTech({ ...newTech, phone: e.target.value })
+                      }
+                      required
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={newTech.preferred_language}
+                        onChange={(e) =>
+                          setNewTech({
+                            ...newTech,
+                            preferred_language: e.target.value,
+                          })
+                        }
+                        className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                      >
+                        <option value="hi">Hindi (hi)</option>
+                        <option value="mr">Marathi (mr)</option>
+                        <option value="en">English (en)</option>
+                      </select>
+                      <Input
+                        placeholder="Zone (e.g. Pune, Bhiwandi)"
+                        value={newTech.zone}
+                        onChange={(e) =>
+                          setNewTech({ ...newTech, zone: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <Input
+                      placeholder="Skills (comma-separated: Chiller, Boiler, DG_Set)"
+                      value={newTech.skills}
+                      onChange={(e) =>
+                        setNewTech({ ...newTech, skills: e.target.value })
+                      }
+                    />
+                    <Button type="submit" className="w-full">
+                      Add Technician
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
+
               <Card>
                 <CardHeader>
-                  <CardTitle>Spare Parts Catalog</CardTitle>
+                  <CardTitle>Spare Parts Catalog ({parts.length})</CardTitle>
                 </CardHeader>
                 <CardContent className="p-0 divide-y divide-slate-200 dark:divide-slate-800/80">
                   {parts.map((p) => (
