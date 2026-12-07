@@ -116,6 +116,7 @@ export interface AmcContract {
   sla_response_hours: number;
   sla_penalty_per_hr: number;
   pm_interval_days: number;
+  raw_pdf_path?: string | null;
 }
 
 export interface AmcClause {
@@ -295,6 +296,28 @@ export const api = {
     }),
   listContracts: (token: string) =>
     apiFetch<ContractWithClauses[]>("/contracts", token),
+  createDigitalAmc: (
+    token: string,
+    data: {
+      contract_no: string;
+      customer_id: string;
+      start_date: string;
+      end_date: string;
+      sla_response_hours: number;
+      sla_penalty_per_hr: number;
+      pm_interval_days: number;
+      pdf_base64: string;
+    }
+  ) =>
+    apiFetch<{
+      contract: AmcContract;
+      clauses_indexed: number;
+      used_sie_docling: boolean;
+      used_sie_embeddings: boolean;
+    }>("/contracts", token, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
   ingestContract: (
     token: string,
     amc_contract_id: string,

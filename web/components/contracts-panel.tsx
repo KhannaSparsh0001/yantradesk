@@ -1,32 +1,82 @@
 "use client";
 
 import React, { useState } from "react";
-import { FileText, PlusCircle } from "lucide-react";
+import { FileCheck2, FileText, PlusCircle, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { api, ContractWithClauses } from "@/lib/api";
+import { Input } from "@/components/ui/input";
+import { api, ContractWithClauses, Customer } from "@/lib/api";
 
 export function ContractsPanel({
   token,
   contracts,
+  customers,
   onIngested,
 }: {
   token: string;
   contracts: ContractWithClauses[];
+  customers: Customer[];
   onIngested: () => Promise<void>;
 }) {
   const [selectedId, setSelectedId] = useState(
     contracts[0]?.contract.id || "amc-001"
   );
   const [rawText, setRawText] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const [submittingText, setSubmittingText] = useState(false);
+
+  const [newAmc, setNewAmc] = useState({
+    contract_no: "",
+    customer_id: customers[0]?.id || "cust-001",
+    start_date: "2026-01-01",
+    end_date: "2027-01-01",
+    sla_response_hours: "4",
+    sla_penalty_per_hr: "5000",
+    pm_interval_days: "90",
+  });
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [submittingAmc, setSubmittingAmc] = useState(false);
+
+  async function handleCreateDigitalAmc(e: React.FormEvent) {
+    e.preventDefault();
+    if (!pdfFile) {
+      toast.error("Signed PDF hard copy is required");
+      return;
+    }
+    setSubmittingAmc(true);
+    try {
+      const pdfBase64 = await fileToBase64(pdfFile);
+      const res = await api.createDigitalAmc(token, {
+        contract_no: newAmc.contract_no,
+        customer_id: newAmc.customer_id,
+        start_date: new Date(newAmc.start_date).toISOString(),
+        end_date: new Date(newAmc.end_date).toISOString(),
+        sla_response_hours: Number(newAmc.sla_response_hours) || 24,
+        sla_penalty_per_hr: Number(newAmc.sla_penalty_per_hr) || 0,
+        pm_interval_days: Number(newAmc.pm_interval_days) || 90,
+        pdf_base64: pdfBase64,
+      });
+      toast.success(
+        `Created AMC ${res.contract.contract_no} (${res.clauses_indexed} clauses indexed via SIE docling)`
+      );
+      setNewAmc({
+        ...newAmc,
+        contract_no: "",
+      });
+      setPdfFile(null);
+      await onIngested();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to create digital AMC");
+    } finally {
+      setSubmittingAmc(false);
+    }
+  }
 
   async function handleIngest(e: React.FormEvent) {
     e.preventDefault();
     if (!rawText.trim()) return;
-    setSubmitting(true);
+    setSubmittingText(true);
     try {
       const res = await api.ingestContract(token, selectedId, rawText);
       toast.success(`Indexed ${res.items_indexed} AMC clauses`);
@@ -35,7 +85,7 @@ export function ContractsPanel({
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to ingest clauses");
     } finally {
-      setSubmitting(false);
+      setSubmittingText(false);
     }
   }
 
@@ -44,18 +94,26 @@ export function ContractsPanel({
       <div className="lg:col-span-2 space-y-4">
         {contracts.map(({ contract, clauses }) => (
           <Card key={contract.id}>
-            <CardHeader className="flex flex-row items-center justify-between">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
               <div>
                 <CardTitle className="flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-amber-400" />
+                  <FileText className="w-4 h-4 text-amber-500 dark:text-amber-400" />
                   {contract.contract_no}
                 </CardTitle>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  SLA: {contract.sla_response_hours}h (₹{contract.sla_penalty_per_hr}/hr
-                  penalty) · PM Interval: {contract.pm_interval_days} days
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Customer: {contract.customer_id} · SLA: {contract.sla_response_hours}h (₹
+                  {contract.sla_penalty_per_hr}/hr penalty) · PM Interval:{" "}
+                  {contract.pm_interval_days} days
                 </p>
               </div>
-              <Badge variant="indigo">{clauses.length} Clauses</Badge>
+              <div className="flex items-center gap-2">
+                {contract.raw_pdf_path && (
+                  <Badge variant="emerald">
+                    <FileCheck2 className="w-3 h-3" /> PDF Hard Copy
+                  </Badge>
+                )}
+                <Badge variant="indigo">{clauses.length} Clauses</Badge>
+              </div>
             </CardHeader>
             <CardContent className="space-y-2">
               {clauses.map((cl) => (
@@ -84,46 +142,181 @@ export function ContractsPanel({
         ))}
       </div>
 
-      <Card className="h-fit">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <PlusCircle className="w-4 h-4 text-amber-400" />
-            Ingest AMC Clauses
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleIngest} className="space-y-3">
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-              Target Contract
-              <select
-                value={selectedId}
-                onChange={(e) => setSelectedId(e.target.value)}
-                className="mt-1 w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-              >
-                {contracts.map(({ contract }) => (
-                  <option key={contract.id} value={contract.id}>
-                    {contract.contract_no} ({contract.id})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-              Contract Clauses / Text
-              <textarea
-                rows={6}
-                placeholder="- Compressor motor covered&#10;- Refrigerant gas excluded&#10;- Quarterly PM mandatory within 90 days"
-                value={rawText}
-                onChange={(e) => setRawText(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-amber-400"
+      <div className="space-y-6">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Upload className="w-4 h-4 text-amber-500 dark:text-amber-400" />
+              + Create Digital AMC (PDF Required)
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleCreateDigitalAmc} className="space-y-3">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 space-y-1">
+                <span>Customer Account</span>
+                <select
+                  value={newAmc.customer_id}
+                  onChange={(e) =>
+                    setNewAmc({ ...newAmc, customer_id: e.target.value })
+                  }
+                  className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                >
+                  {customers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.company_name} ({c.id})
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <Input
+                placeholder="Contract No (e.g. AMC-2026-NEW-04)"
+                value={newAmc.contract_no}
+                onChange={(e) =>
+                  setNewAmc({ ...newAmc, contract_no: e.target.value })
+                }
                 required
               />
-            </label>
-            <Button type="submit" className="w-full" disabled={submitting}>
-              {submitting ? "Indexing with SIE..." : "Extract & Index Clauses"}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+
+              <div className="grid grid-cols-2 gap-2">
+                <label className="text-xs text-slate-600 dark:text-slate-400 space-y-1">
+                  <span>Start Date</span>
+                  <Input
+                    type="date"
+                    value={newAmc.start_date}
+                    onChange={(e) =>
+                      setNewAmc({ ...newAmc, start_date: e.target.value })
+                    }
+                    required
+                  />
+                </label>
+                <label className="text-xs text-slate-600 dark:text-slate-400 space-y-1">
+                  <span>End Date</span>
+                  <Input
+                    type="date"
+                    value={newAmc.end_date}
+                    onChange={(e) =>
+                      setNewAmc({ ...newAmc, end_date: e.target.value })
+                    }
+                    required
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <label className="text-xs text-slate-600 dark:text-slate-400 space-y-1">
+                  <span>SLA (hrs)</span>
+                  <Input
+                    type="number"
+                    value={newAmc.sla_response_hours}
+                    onChange={(e) =>
+                      setNewAmc({
+                        ...newAmc,
+                        sla_response_hours: e.target.value,
+                      })
+                    }
+                  />
+                </label>
+                <label className="text-xs text-slate-600 dark:text-slate-400 space-y-1">
+                  <span>Penalty ₹/hr</span>
+                  <Input
+                    type="number"
+                    value={newAmc.sla_penalty_per_hr}
+                    onChange={(e) =>
+                      setNewAmc({
+                        ...newAmc,
+                        sla_penalty_per_hr: e.target.value,
+                      })
+                    }
+                  />
+                </label>
+                <label className="text-xs text-slate-600 dark:text-slate-400 space-y-1">
+                  <span>PM (days)</span>
+                  <Input
+                    type="number"
+                    value={newAmc.pm_interval_days}
+                    onChange={(e) =>
+                      setNewAmc({ ...newAmc, pm_interval_days: e.target.value })
+                    }
+                  />
+                </label>
+              </div>
+
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 space-y-1">
+                <span>Signed Hard-Copy PDF (Required)</span>
+                <input
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
+                  className="block w-full text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-amber-50 file:text-amber-700 hover:file:bg-amber-100 dark:file:bg-amber-500/15 dark:file:text-amber-300"
+                  required
+                />
+              </label>
+
+              <Button type="submit" className="w-full" disabled={submittingAmc}>
+                {submittingAmc
+                  ? "Validating & Indexing via SIE docling..."
+                  : "Upload PDF & Create Digital AMC"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+
+        <Card className="h-fit">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <PlusCircle className="w-4 h-4 text-amber-500 dark:text-amber-400" />
+              Append Text Clauses
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleIngest} className="space-y-3">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Target Contract
+                <select
+                  value={selectedId}
+                  onChange={(e) => setSelectedId(e.target.value)}
+                  className="mt-1 w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                >
+                  {contracts.map(({ contract }) => (
+                    <option key={contract.id} value={contract.id}>
+                      {contract.contract_no} ({contract.id})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Extra Clauses
+                <textarea
+                  rows={4}
+                  placeholder="- Compressor motor covered&#10;- Refrigerant gas excluded"
+                  value={rawText}
+                  onChange={(e) => setRawText(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder:text-slate-500 dark:focus:border-amber-400"
+                  required
+                />
+              </label>
+              <Button
+                type="submit"
+                variant="secondary"
+                className="w-full"
+                disabled={submittingText}
+              >
+                {submittingText ? "Indexing..." : "Append & Index Clauses"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
+}
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
 }

@@ -372,6 +372,47 @@ pub async fn list_amc_contracts(pool: &SqlitePool) -> Result<Vec<AmcContract>, A
     Ok(rows)
 }
 
+pub async fn create_amc_contract(
+    pool: &SqlitePool,
+    contract_no: &str,
+    customer_id: &str,
+    start_date: &str,
+    end_date: &str,
+    sla_response_hours: i64,
+    sla_penalty_per_hr: f64,
+    pm_interval_days: i64,
+    raw_pdf_path: &str,
+) -> Result<AmcContract, AppError> {
+    let id = format!("amc-{}", &Uuid::new_v4().to_string()[..8]);
+    let now = Utc::now().to_rfc3339();
+
+    sqlx::query(
+        r#"
+        INSERT INTO amc_contracts (
+            id, contract_no, customer_id, start_date, end_date,
+            sla_response_hours, sla_penalty_per_hr, pm_interval_days, raw_pdf_path, created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        "#,
+    )
+    .bind(&id)
+    .bind(contract_no)
+    .bind(customer_id)
+    .bind(start_date)
+    .bind(end_date)
+    .bind(sla_response_hours)
+    .bind(sla_penalty_per_hr)
+    .bind(pm_interval_days)
+    .bind(raw_pdf_path)
+    .bind(&now)
+    .execute(pool)
+    .await?;
+
+    get_amc_contract(pool, &id)
+        .await?
+        .ok_or_else(|| AppError::Internal("Created AMC contract missing".into()))
+}
+
 pub async fn insert_amc_clause(
     pool: &SqlitePool,
     amc_contract_id: &str,

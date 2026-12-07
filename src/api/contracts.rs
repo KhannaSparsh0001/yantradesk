@@ -43,6 +43,38 @@ pub struct IngestDocumentResponse {
     pub clauses_or_sections: Vec<String>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct CreateDigitalAmcRequest {
+    pub contract_no: String,
+    pub customer_id: String,
+    pub start_date: String,
+    pub end_date: String,
+    #[serde(default = "default_sla_hrs")]
+    pub sla_response_hours: i64,
+    #[serde(default)]
+    pub sla_penalty_per_hr: f64,
+    #[serde(default = "default_pm_days")]
+    pub pm_interval_days: i64,
+    /// Required signed PDF hard copy encoded as base64
+    pub pdf_base64: String,
+}
+
+fn default_sla_hrs() -> i64 {
+    24
+}
+
+fn default_pm_days() -> i64 {
+    90
+}
+
+#[derive(Debug, Serialize)]
+pub struct CreateDigitalAmcResponse {
+    pub contract: AmcContract,
+    pub clauses_indexed: usize,
+    pub used_sie_docling: bool,
+    pub used_sie_embeddings: bool,
+}
+
 #[derive(Debug, Serialize)]
 pub struct ContractWithClauses {
     pub contract: AmcContract,
@@ -69,6 +101,161 @@ pub async fn list_contracts(
         });
     }
     Ok(Json(out))
+}
+
+pub async fn create_digital_amc(
+    sup: AuthSupervisor,
+    State(state): State<AppState>,
+    Json(req): Json<CreateDigitalAmcRequest>,
+) -> Result<(StatusCode, Json<CreateDigitalAmcResponse>), AppError> {
+    if req.contract_no.trim().is_empty() || req.pdf_base64.trim().is_empty() {
+        return Err(AppError::BadRequest(
+            "contract_no and signed pdf_base64 hard copy are required".into(),
+        ));
+    }
+
+    repo::get_customer_by_id(&state.db, req.customer_id.trim())
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("Customer {} not found", req.customer_id)))?;
+
+    let b64_clean = req
+        .pdf_base64
+        .trim()
+        .split_once(',')
+        .map(|(_, b)| b)
+        .unwrap_or(req.pdf_base64.trim());
+    let pdf_bytes = BASE64
+        .decode(b64_clean)
+        .map_err(|e| AppError::BadRequest(format!("Invalid pdf_base64: {e}")))?;
+
+    if !pdf_bytes.starts_with(b"%PDF-") {
+        return Err(AppError::BadRequest(
+            "Uploaded file is not a valid PDF document (%PDF- header missing)".into(),
+        ));
+    }
+
+    // Parse PDF via SIE docling
+    let (markdown_text, used_sie_docling) = if !state.config.sie_api_key.is_empty() {
+        let (md, _) = state.sie.doc_to_markdown(&pdf_bytes, "pdf").await?;
+        (md, true)
+    } else {
+        return Err(AppError::BadRequest(
+            "SIE_API_KEY is required to parse uploaded AMC PDF via docling".into(),
+        ));
+    };
+
+    if !looks_like_amc_document(&markdown_text) {
+        return Err(AppError::BadRequest(
+            "Uploaded PDF does not appear to be an AMC / maintenance contract (missing maintenance, warranty, SLA, or coverage terms)".into(),
+        ));
+    }
+
+    // Persist signed hard copy to ./storage/contracts/
+    let contracts_dir = std::path::Path::new("./storage/contracts");
+    tokio::fs::create_dir_all(contracts_dir)
+        .await
+        .map_err(|e| AppError::Internal(format!("Failed to create contracts dir: {e}")))?;
+    let safe_no = req
+        .contract_no
+        .trim()
+        .replace(['/', '\\', ':', ' '], "_");
+    let pdf_path = contracts_dir.join(format!("{safe_no}.pdf"));
+    tokio::fs::write(&pdf_path, &pdf_bytes)
+        .await
+        .map_err(|e| AppError::Internal(format!("Failed to save AMC PDF: {e}")))?;
+    let pdf_path_str = pdf_path.to_string_lossy().to_string();
+
+    let contract = repo::create_amc_contract(
+        &state.db,
+        req.contract_no.trim(),
+        req.customer_id.trim(),
+        req.start_date.trim(),
+        req.end_date.trim(),
+        req.sla_response_hours,
+        req.sla_penalty_per_hr,
+        req.pm_interval_days,
+        &pdf_path_str,
+    )
+    .await?;
+
+    let extracted = extract_amc_clauses(&state, &markdown_text).await;
+    let embeddings = maybe_embed_texts(
+        &state,
+        &extracted.iter().map(|c| c.description.clone()).collect::<Vec<_>>(),
+    )
+    .await;
+    let used_sie_embeddings = embeddings.iter().any(|e| e.is_some());
+
+    let mut clauses_indexed = 0_usize;
+    for (idx, clause) in extracted.into_iter().enumerate() {
+        let emb_json = embeddings.get(idx).and_then(|e| e.as_deref());
+        repo::insert_amc_clause(
+            &state.db,
+            &contract.id,
+            &clause.clause_type,
+            &clause.description,
+            emb_json,
+        )
+        .await?;
+        clauses_indexed += 1;
+    }
+
+    let _ = repo::append_audit_log(
+        &state.db,
+        AuditEntry {
+            ticket_id: None,
+            actor_id: Some(&sup.id),
+            stage: "AMC_DIGITAL_CREATED",
+            sie_model_used: Some(if used_sie_embeddings {
+                "docling+bge-m3"
+            } else {
+                "docling"
+            }),
+            confidence_score: None,
+            rule_evaluated: Some("AMC_PDF_VALIDATED"),
+            decision_summary: &format!(
+                "Created digital AMC {} for customer {} with {} clauses (hard copy: {})",
+                contract.contract_no, contract.customer_id, clauses_indexed, pdf_path_str
+            ),
+            guard_passed: None,
+            raw_json_payload: &json!({
+                "contract": contract,
+                "clauses_indexed": clauses_indexed,
+            })
+            .to_string(),
+        },
+    )
+    .await;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(CreateDigitalAmcResponse {
+            contract,
+            clauses_indexed,
+            used_sie_docling,
+            used_sie_embeddings,
+        }),
+    ))
+}
+
+pub fn looks_like_amc_document(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    let keywords = [
+        "amc",
+        "annual maintenance",
+        "maintenance",
+        "warranty",
+        "sla",
+        "preventive",
+        "covered",
+        "excluded",
+        "equipment",
+        "chiller",
+        "compressor",
+        "contract",
+    ];
+    let hits = keywords.iter().filter(|k| lower.contains(*k)).count();
+    hits >= 2
 }
 
 pub async fn ingest_document(

@@ -821,6 +821,7 @@ export default function YantraDeskConsole() {
             <ContractsPanel
               token={token}
               contracts={contracts}
+              customers={customers}
               onIngested={refreshAll}
             />
           )}
