@@ -22,6 +22,22 @@
 
 ---
 
+## Features
+
+* **Multimodal WhatsApp Intake (Multilingual):** Processes Hindi, Hinglish, Marathi, and English text, `.ogg` voice notes (`openai/whisper-large-v3-turbo`), blurry serial-plate & fault photos (`Qwen/Qwen3.5-4B`), and PDF vendor bills (`docling`) across **Customers**, **Technicians**, and **Vendors**.
+* **Colloquial Spare-Part Fuzzy Matching:** Uses `Qwen/Qwen3-Reranker-0.6B` to map local field descriptions (*"outdoor ka overload relay jal gaya"*) to canonical spare-part SKUs with confidence scores.
+* **Ambiguity Gate (No Guessing):** Automatically detects multi-asset customer sites when a serial number is unclear, sets `NEEDS_CLARIFICATION`, and asks the customer in their own language instead of dispatching to the wrong machine.
+* **Digital AMC Creation & Non-AMC PDF Rejection Gate:** Supervisors create **Digital AMCs** with a **required signed hard-copy PDF** (`POST /amc-contracts`), backed by `docling` extraction, `BAAI/bge-m3` clause indexing, and a strict validation gate (`422`) that rejects unrelated PDFs (invoices, resumes, random docs).
+* **Deterministic Warranty & Cost-Split Engine:** Evaluates AMC exclusion clauses, flags overdue Preventive Maintenance (`VOID_PM_SKIPPED`), catches 30-day repeat-fault callbacks (`REPEAT_FAULT_CALLBACK`) to prevent double-billing, and computes exact `OEM vs. AMC vs. Customer` cost splits.
+* **Human-in-the-Loop (HITL) Financial Pause:** Holds out-of-warranty or high-value financial commitments in `AWAITING_APPROVAL` until a human supervisor explicitly clicks **Approve** or **Reject** in the Admin Console.
+* **3-Way Quality Control & Vendor Overbilling Prevention:** Reconciles **Approved Parts ↔ Technician Consumed Proof (voice + old-part photo) ↔ Vendor Invoice vs. Contracted Rate Card**, automatically flagging `BILL_DISPUTED`, blocking inflated payouts, and dispatching Guarded dispute notices.
+* **Mandatory Outbound Safety Guardrail:** Every outbound WhatsApp reply passes through `Qwen/Qwen3Guard-Gen-4B` (`PASS`/`BLOCK`) before dispatch.
+* **Full-Stack Supervisor & Admin Console (`web/`):** Includes a Light/Dark Operations Dashboard, Tickets & Approvals with an **Inspect** slide-over drawer (WhatsApp thread + SIE timeline + Guard badges), 3-Way QC Matrix, Customers & Assets, Techs & Parts, Vendor Profiles, Digital AMC Contracts, and a Live Agent Audit Feed.
+* **Fail-Safe Phone Numbers & `phone_history` Audit Trail:** Ships with non-routable fail-safe demo numbers across Customer, Technician, and Vendor profiles; supervisors can update numbers in the UI for live testing/production while automatically preserving prior numbers in `phone_history`.
+* **Dual WhatsApp Transport & Immutable Audit Ledger:** Supports both zero-account **Baileys WebSocket QR Bridge** (`bridge/`) and **Meta WhatsApp Cloud API** (`GET/POST /webhooks/whatsapp`) with `wamid` deduplication, `SHA-256` media hashing, and full `audit_logs` traceability.
+
+---
+
 ## Tech Stack
 
 * **Backend:** Rust (`axum`, `tokio`, `sqlx` + SQLite, `reqwest`, `serde`, `argon2`, `jsonwebtoken`, `hmac` + `sha2`)
