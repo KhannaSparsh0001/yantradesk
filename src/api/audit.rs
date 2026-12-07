@@ -69,6 +69,22 @@ pub struct TechnicianDetailResponse {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct CreateVendorRequest {
+    pub vendor_name: String,
+    pub vendor_phone: String,
+    #[serde(default = "default_tech_lang")]
+    pub vendor_language: String,
+    pub sku: String,
+    pub contracted_rate: f64,
+    #[serde(default = "default_lead_time")]
+    pub lead_time_hours: i64,
+}
+
+fn default_lead_time() -> i64 {
+    24
+}
+
+#[derive(Debug, Deserialize)]
 pub struct UpdateVendorRequest {
     pub vendor_name: Option<String>,
     pub vendor_phone: Option<String>,
@@ -232,6 +248,61 @@ pub async fn list_vendors(
 ) -> Result<Json<Vec<VendorProfile>>, AppError> {
     let rows = repo::list_vendors(&state.db).await?;
     Ok(Json(rows))
+}
+
+pub async fn create_vendor(
+    sup: AuthSupervisor,
+    State(state): State<AppState>,
+    Json(req): Json<CreateVendorRequest>,
+) -> Result<(StatusCode, Json<VendorProfile>), AppError> {
+    if req.vendor_name.trim().is_empty()
+        || req.vendor_phone.trim().is_empty()
+        || req.sku.trim().is_empty()
+    {
+        return Err(AppError::BadRequest(
+            "vendor_name, vendor_phone, and sku are required".to_string(),
+        ));
+    }
+    if req.contracted_rate <= 0.0 {
+        return Err(AppError::BadRequest(
+            "contracted_rate must be greater than 0".to_string(),
+        ));
+    }
+
+    let created = repo::create_vendor_with_rate_card(
+        &state.db,
+        req.vendor_name.trim(),
+        req.vendor_phone.trim(),
+        req.vendor_language.trim(),
+        req.sku.trim(),
+        req.contracted_rate,
+        req.lead_time_hours.max(1),
+    )
+    .await?;
+
+    let _ = repo::append_audit_log(
+        &state.db,
+        AuditEntry {
+            ticket_id: None,
+            actor_id: Some(&sup.id),
+            stage: "VENDOR_PROFILE",
+            sie_model_used: None,
+            confidence_score: None,
+            rule_evaluated: Some("VENDOR_CREATED"),
+            decision_summary: &format!(
+                "Created vendor {} ({}) for SKU {} @ ₹{:.2}",
+                created.vendor_name,
+                created.vendor_id,
+                req.sku.trim(),
+                req.contracted_rate
+            ),
+            guard_passed: None,
+            raw_json_payload: &json!(created).to_string(),
+        },
+    )
+    .await;
+
+    Ok((StatusCode::CREATED, Json(created)))
 }
 
 pub async fn get_vendor_detail(

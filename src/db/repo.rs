@@ -1118,3 +1118,47 @@ pub async fn update_vendor(
         .await?
         .ok_or_else(|| AppError::Internal("Updated vendor missing".into()))
 }
+
+pub async fn create_vendor_with_rate_card(
+    pool: &SqlitePool,
+    vendor_name: &str,
+    vendor_phone: &str,
+    vendor_language: &str,
+    sku: &str,
+    contracted_rate: f64,
+    lead_time_hours: i64,
+) -> Result<VendorProfile, AppError> {
+    let sku_exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM parts_catalog WHERE sku = ?")
+        .bind(sku)
+        .fetch_one(pool)
+        .await?;
+    if sku_exists == 0 {
+        return Err(AppError::BadRequest(format!(
+            "Part SKU '{sku}' does not exist in parts_catalog"
+        )));
+    }
+
+    let vendor_id = format!("vend-{}", &Uuid::new_v4().to_string()[..8]);
+    let rate_card_id = format!("rc-{}", &Uuid::new_v4().to_string()[..8]);
+
+    sqlx::query(
+        r#"
+        INSERT INTO vendor_rate_cards (id, vendor_id, vendor_name, vendor_phone, vendor_language, sku, contracted_rate, lead_time_hours)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        "#,
+    )
+    .bind(&rate_card_id)
+    .bind(&vendor_id)
+    .bind(vendor_name)
+    .bind(vendor_phone)
+    .bind(vendor_language)
+    .bind(sku)
+    .bind(contracted_rate)
+    .bind(lead_time_hours)
+    .execute(pool)
+    .await?;
+
+    get_vendor_by_id(pool, &vendor_id)
+        .await?
+        .ok_or_else(|| AppError::Internal("Created vendor missing".into()))
+}

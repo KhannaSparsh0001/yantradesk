@@ -249,6 +249,21 @@ export const api = {
       body: JSON.stringify(data),
     }),
   listVendors: (token: string) => apiFetch<VendorProfile[]>("/vendors", token),
+  createVendor: (
+    token: string,
+    data: {
+      vendor_name: string;
+      vendor_phone: string;
+      vendor_language: string;
+      sku: string;
+      contracted_rate: number;
+      lead_time_hours: number;
+    }
+  ) =>
+    apiFetch<VendorProfile>("/vendors", token, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
   getVendor: (token: string, id: string) =>
     apiFetch<{ vendor: VendorProfile; phone_history: PhoneHistory[] }>(
       `/vendors/${id}`,

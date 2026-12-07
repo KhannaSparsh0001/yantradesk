@@ -131,6 +131,14 @@ export default function YantraDeskConsole() {
     zone: "",
     skills: "Chiller, HVAC",
   });
+  const [newVendor, setNewVendor] = useState({
+    vendor_name: "",
+    vendor_phone: "",
+    vendor_language: "hi",
+    sku: "SKU-RLY-440",
+    contracted_rate: "3100",
+    lead_time_hours: "4",
+  });
   const [editCredit, setEditCredit] = useState("");
   const [editCustPhone, setEditCustPhone] = useState("");
   const [editCustLang, setEditCustLang] = useState("hi");
@@ -430,6 +438,33 @@ export default function YantraDeskConsole() {
       await refreshAll();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Add technician failed");
+    }
+  }
+
+  async function handleCreateVendor(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    try {
+      await api.createVendor(token, {
+        vendor_name: newVendor.vendor_name,
+        vendor_phone: newVendor.vendor_phone,
+        vendor_language: newVendor.vendor_language,
+        sku: newVendor.sku,
+        contracted_rate: Number(newVendor.contracted_rate) || 0,
+        lead_time_hours: Number(newVendor.lead_time_hours) || 24,
+      });
+      toast.success(`Vendor ${newVendor.vendor_name} added`);
+      setNewVendor({
+        vendor_name: "",
+        vendor_phone: "",
+        vendor_language: "hi",
+        sku: parts[0]?.sku || "SKU-RLY-440",
+        contracted_rate: "3100",
+        lead_time_hours: "4",
+      });
+      await refreshAll();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Add vendor failed");
     }
   }
 
@@ -937,6 +972,92 @@ export default function YantraDeskConsole() {
                     />
                     <Button type="submit" className="w-full">
                       Add Technician
+                    </Button>
+                  </form>
+                </CardContent>
+              </Card>
+
+              <Card className="h-fit">
+                <CardHeader>
+                  <CardTitle>+ Add Spare-Parts Vendor</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <form onSubmit={handleCreateVendor} className="space-y-3">
+                    <Input
+                      placeholder="Vendor Name (e.g. Bharat Spares)"
+                      value={newVendor.vendor_name}
+                      onChange={(e) =>
+                        setNewVendor({ ...newVendor, vendor_name: e.target.value })
+                      }
+                      required
+                    />
+                    <Input
+                      placeholder="WhatsApp Phone (+91...)"
+                      value={newVendor.vendor_phone}
+                      onChange={(e) =>
+                        setNewVendor({ ...newVendor, vendor_phone: e.target.value })
+                      }
+                      required
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={newVendor.vendor_language}
+                        onChange={(e) =>
+                          setNewVendor({
+                            ...newVendor,
+                            vendor_language: e.target.value,
+                          })
+                        }
+                        className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                      >
+                        <option value="hi">Hindi (hi)</option>
+                        <option value="mr">Marathi (mr)</option>
+                        <option value="en">English (en)</option>
+                      </select>
+                      <select
+                        value={newVendor.sku}
+                        onChange={(e) =>
+                          setNewVendor({ ...newVendor, sku: e.target.value })
+                        }
+                        className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                      >
+                        {parts.map((p) => (
+                          <option key={p.sku} value={p.sku}>
+                            {p.sku} · {p.part_name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input
+                        type="number"
+                        min={1}
+                        placeholder="Contracted Rate (₹)"
+                        value={newVendor.contracted_rate}
+                        onChange={(e) =>
+                          setNewVendor({
+                            ...newVendor,
+                            contracted_rate: e.target.value,
+                          })
+                        }
+                        required
+                      />
+                      <Input
+                        type="number"
+                        min={1}
+                        placeholder="Lead Time (hrs)"
+                        value={newVendor.lead_time_hours}
+                        onChange={(e) =>
+                          setNewVendor({
+                            ...newVendor,
+                            lead_time_hours: e.target.value,
+                          })
+                        }
+                        required
+                      />
+                    </div>
+                    <Button type="submit" className="w-full">
+                      Add Vendor
                     </Button>
                   </form>
                 </CardContent>
