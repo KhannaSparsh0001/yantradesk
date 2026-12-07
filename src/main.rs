@@ -12,7 +12,7 @@ mod whatsapp;
 use std::{net::SocketAddr, sync::Arc};
 
 use axum::{
-    extract::State,
+    extract::{DefaultBodyLimit, State},
     http::{
         header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE},
         Method,
@@ -137,6 +137,7 @@ async fn main() {
             "/webhooks/whatsapp",
             get(whatsapp::inbound::verify_meta_webhook).post(whatsapp::inbound::handle_meta_webhook),
         )
+        .layer(DefaultBodyLimit::max(25 * 1024 * 1024))
         .layer(cors)
         .layer(TraceLayer::new_for_http())
         .with_state(state);

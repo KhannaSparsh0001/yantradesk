@@ -179,7 +179,15 @@ async function apiFetch<T>(
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Network error";
+    throw new Error(
+      `Cannot reach YantraDesk backend at ${API_BASE} (${msg}). Make sure 'cargo run' is running.`
+    );
+  }
   if (res.status === 401 && token) {
     localStorage.removeItem("yd_token");
     localStorage.removeItem("yd_sup");
@@ -188,6 +196,12 @@ async function apiFetch<T>(
   }
   if (!res.ok) {
     const body = await res.text();
+    try {
+      const parsed = JSON.parse(body);
+      if (parsed?.error) throw new Error(parsed.error);
+    } catch (e) {
+      if (e instanceof Error && !body.startsWith("{")) throw e;
+    }
     throw new Error(body || `HTTP ${res.status}`);
   }
   return res.json() as Promise<T>;
