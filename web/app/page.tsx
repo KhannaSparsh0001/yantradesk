@@ -538,55 +538,67 @@ export default function YantraDeskConsole() {
     {
       id: "dashboard",
       selector: '[data-tour="dashboard"]',
+      navSelector: '[data-tour="nav-dashboard"]',
       title: "Operations Dashboard",
       badge: "Overview",
       description:
         "Monitor live service tickets, Human-in-the-Loop (HITL) holds, blocked vendor overbilling, and SIE Guard telemetry at a glance.",
+      actionTip: "Click Inspect on any pending ticket or switch tabs from the KPI summary.",
       onEnter: () => setTab("dashboard"),
     },
     {
       id: "tickets",
       selector: '[data-tour="tickets"]',
+      navSelector: '[data-tour="nav-tickets"]',
       title: "Tickets & HITL Approvals",
       badge: "HITL Gate",
       description:
         "Out-of-warranty or PM-voided jobs pause in AWAITING_APPROVAL. Approve/Reject quotes here or click Inspect to view WhatsApp threads and SIE timelines.",
+      actionTip: "Click Inspect on any row to see bilingual WhatsApp bubbles and Guard PASS badges.",
       onEnter: () => setTab("tickets"),
     },
     {
       id: "qc",
       selector: '[data-tour="qc"]',
+      navSelector: '[data-tour="nav-qc"]',
       title: "3-Way QC Matrix",
       badge: "Fraud Hold",
       description:
         "Cross-checks Approved Qty vs. Technician Consumed + Photo Proof vs. Vendor Invoice & Contracted Rate Card, freezing mismatched payouts.",
+      actionTip: "Compare Approved vs. Tech Consumed vs. Vendor Billed to spot blocked ₹5,300 variance.",
       onEnter: () => setTab("qc"),
     },
     {
       id: "customers",
       selector: '[data-tour="customers"]',
+      navSelector: '[data-tour="nav-customers"]',
       title: "Customers, Assets & Fail-Safe Numbers",
       badge: "Audit",
       description:
         "Manage B2B accounts, attach custom equipment types, and edit fail-safe demo phone numbers for live WhatsApp testing while preserving phone_history.",
+      actionTip: "Click Manage / Assets on any customer to edit their WhatsApp number or add equipment.",
       onEnter: () => setTab("customers"),
     },
     {
       id: "contracts",
       selector: '[data-tour="contracts"]',
+      navSelector: '[data-tour="nav-contracts"]',
       title: "Digital AMC & PDF Gate",
       badge: "docling",
       description:
         "Upload a required signed AMC PDF to index coverage & PM clauses via SIE docling + BAAI/bge-m3. Non-AMC PDFs are automatically rejected.",
+      actionTip: "Upload a valid AMC PDF on the right — unrelated PDFs are blocked before indexing.",
       onEnter: () => setTab("contracts"),
     },
     {
       id: "inventory",
       selector: '[data-tour="inventory"]',
+      navSelector: '[data-tour="nav-inventory"]',
       title: "Techs, Vendors & Spare Parts",
       badge: "Catalog",
       description:
         "Switch between Field Technicians, Spare-Parts Vendors (with contracted SKU rates), and the Spare Parts Catalog using the sub-tabs.",
+      actionTip: "Use the 3 sub-tabs to add custom technicians, vendors, or spare parts.",
       onEnter: () => {
         setTab("inventory");
         setInventorySubTab("technicians");
@@ -595,10 +607,12 @@ export default function YantraDeskConsole() {
     {
       id: "audit",
       selector: '[data-tour="audit"]',
+      navSelector: '[data-tour="nav-audit"]',
       title: "Live Agent Audit Feed",
       badge: "SIE + Guard",
       description:
         "Inspect every SIE model call (Qwen3.5-4B, Qwen3-Reranker-0.6B, Qwen3Guard-Gen-4B), confidence score, and PASS/BLOCK verdict.",
+      actionTip: "Scroll down to trace every model call, rule evaluation, and Guard verdict.",
       onEnter: () => setTab("audit"),
     },
     {
@@ -608,6 +622,7 @@ export default function YantraDeskConsole() {
       badge: "Controls",
       description:
         "Toggle 5-second live polling, switch Light/Dark mode, or replay this Guided Tour anytime from the top bar.",
+      actionTip: "Use ← / → arrow keys or click Guided Tour anytime to replay.",
       onEnter: () => setTab("dashboard"),
     },
   ];
@@ -634,6 +649,7 @@ export default function YantraDeskConsole() {
               active={tab === "dashboard"}
               onClick={() => setTab("dashboard")}
               icon={<LayoutDashboard className="w-4 h-4" />}
+              dataTour="nav-dashboard"
             >
               Dashboard
             </SideBtn>
@@ -642,6 +658,7 @@ export default function YantraDeskConsole() {
               onClick={() => setTab("tickets")}
               icon={<ClipboardCheck className="w-4 h-4" />}
               badge={pendingApprovals.length > 0 ? pendingApprovals.length : undefined}
+              dataTour="nav-tickets"
             >
               Tickets &amp; Approvals
             </SideBtn>
@@ -651,6 +668,7 @@ export default function YantraDeskConsole() {
               icon={<AlertTriangle className="w-4 h-4" />}
               badge={disputes.length > 0 ? disputes.length : undefined}
               badgeVariant="rose"
+              dataTour="nav-qc"
             >
               3-Way QC Matrix
             </SideBtn>
@@ -658,6 +676,7 @@ export default function YantraDeskConsole() {
               active={tab === "customers"}
               onClick={() => setTab("customers")}
               icon={<Users className="w-4 h-4" />}
+              dataTour="nav-customers"
             >
               Customers &amp; Assets
             </SideBtn>
@@ -665,6 +684,7 @@ export default function YantraDeskConsole() {
               active={tab === "contracts"}
               onClick={() => setTab("contracts")}
               icon={<FileText className="w-4 h-4" />}
+              dataTour="nav-contracts"
             >
               AMC Contracts
             </SideBtn>
@@ -672,6 +692,7 @@ export default function YantraDeskConsole() {
               active={tab === "inventory"}
               onClick={() => setTab("inventory")}
               icon={<Wrench className="w-4 h-4" />}
+              dataTour="nav-inventory"
             >
               Techs &amp; Parts
             </SideBtn>
@@ -679,6 +700,7 @@ export default function YantraDeskConsole() {
               active={tab === "audit"}
               onClick={() => setTab("audit")}
               icon={<Activity className="w-4 h-4" />}
+              dataTour="nav-audit"
             >
               Live Agent Feed
             </SideBtn>
@@ -1775,6 +1797,7 @@ function SideBtn({
   icon,
   badge,
   badgeVariant = "amber",
+  dataTour,
   children,
 }: {
   active: boolean;
@@ -1782,11 +1805,13 @@ function SideBtn({
   icon: React.ReactNode;
   badge?: number;
   badgeVariant?: "amber" | "rose";
+  dataTour?: string;
   children: React.ReactNode;
 }) {
   return (
     <button
       onClick={onClick}
+      data-tour={dataTour}
       className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm font-medium transition cursor-pointer ${
         active
           ? "bg-amber-50 text-amber-800 border border-amber-300 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30"
