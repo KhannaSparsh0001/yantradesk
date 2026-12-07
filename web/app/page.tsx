@@ -482,8 +482,10 @@ export default function YantraDeskConsole() {
           </nav>
         </div>
 
-        <div className="space-y-3 pt-4 border-t border-slate-800/80 text-xs">
-          <div className="px-2 text-slate-400 truncate">{supervisor?.name}</div>
+        <div className="space-y-3 pt-4 border-t border-slate-200 dark:border-slate-800/80 text-xs">
+          <div className="px-2 text-slate-600 dark:text-slate-400 truncate">
+            {supervisor?.name}
+          </div>
           <Button
             variant="secondary"
             size="sm"
@@ -635,22 +637,22 @@ export default function YantraDeskConsole() {
                 <CardHeader>
                   <CardTitle>Customer Profiles &amp; Equipment Assets</CardTitle>
                 </CardHeader>
-                <CardContent className="p-0 divide-y divide-slate-800/80">
+                <CardContent className="p-0 divide-y divide-slate-200 dark:divide-slate-800/80">
                   {customers.map((c) => (
                     <div
                       key={c.id}
-                      className="p-4 flex items-center justify-between hover:bg-slate-800/30"
+                      className="p-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/30"
                     >
                       <div>
-                        <div className="font-semibold text-sm text-white">
+                        <div className="font-semibold text-sm text-slate-900 dark:text-white">
                           {c.company_name}{" "}
-                          <span className="text-xs font-mono text-slate-400">
+                          <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
                             ({c.id})
                           </span>
                         </div>
-                        <div className="text-xs text-slate-400 mt-0.5">
+                        <div className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                           {c.name} · {c.phone} · Lang:{" "}
-                          <span className="uppercase text-slate-200">
+                          <span className="uppercase font-semibold text-slate-900 dark:text-slate-200">
                             {c.preferred_language}
                           </span>{" "}
                           · Credit: ₹{c.credit_limit.toLocaleString()}
@@ -706,7 +708,7 @@ export default function YantraDeskConsole() {
                           preferred_language: e.target.value,
                         })
                       }
-                      className="w-full h-9 rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-white"
+                      className="w-full h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                     >
                       <option value="hi">Hindi (hi)</option>
                       <option value="mr">Marathi (mr)</option>
@@ -958,22 +960,24 @@ export default function YantraDeskConsole() {
                         )}
                         <ConfidenceBar score={a.confidence_score} />
                         {a.guard_passed !== null && (
-                          <Badge
-                            variant={a.guard_passed === 1 ? "emerald" : "rose"}
-                          >
-                            {a.guard_passed === 1 ? (
-                              <ShieldCheck className="w-3 h-3" />
-                            ) : (
-                              <ShieldAlert className="w-3 h-3" />
-                            )}
-                            {a.guard_passed === 1 ? "GUARD PASS" : "GUARD BLOCK"}
-                          </Badge>
-                        )}
-                      </div>
-                      <span className="text-slate-500">{a.timestamp}</span>
+                        <Badge
+                          variant={
+                            a.guard_passed === 1 ? "emerald" : "rose"
+                          }
+                        >
+                          {a.guard_passed === 1 ? (
+                            <ShieldCheck className="w-3 h-3" />
+                          ) : (
+                            <ShieldAlert className="w-3 h-3" />
+                          )}
+                          {a.guard_passed === 1 ? "GUARD PASS" : "GUARD BLOCK"}
+                        </Badge>
+                      )}
                     </div>
-                    <p className="text-slate-200 text-sm">{a.decision_summary}</p>
-                  </CardContent>
+                    <span className="text-slate-500">{a.timestamp}</span>
+                  </div>
+                  <p className="text-slate-800 dark:text-slate-200 text-sm">{a.decision_summary}</p>
+                </CardContent>
                 </Card>
               ))}
             </div>
@@ -998,7 +1002,7 @@ export default function YantraDeskConsole() {
             <>
               <DialogTitle>{selectedCustomer.customer.company_name}</DialogTitle>
               <form onSubmit={handleUpdateCredit} className="flex gap-2 items-end">
-                <label className="text-xs text-slate-300 flex-1 space-y-1">
+                <label className="text-xs font-medium text-slate-600 dark:text-slate-300 flex-1 space-y-1">
                   <span>Credit Limit (INR)</span>
                   <Input
                     type="number"
@@ -1010,16 +1014,18 @@ export default function YantraDeskConsole() {
               </form>
 
               <div className="space-y-2">
-                <h4 className="text-xs font-semibold uppercase text-slate-400">
+                <h4 className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">
                   Registered Assets ({selectedCustomer.assets.length})
                 </h4>
                 {selectedCustomer.assets.map((a) => (
                   <div
                     key={a.id}
-                    className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs flex justify-between"
+                    className="p-3 rounded-lg bg-slate-50 border border-slate-200 dark:bg-slate-950 dark:border-slate-800 text-xs flex justify-between"
                   >
-                    <span className="font-mono text-amber-300">{a.serial_no}</span>
-                    <span className="text-slate-300">
+                    <span className="font-mono font-semibold text-amber-600 dark:text-amber-300">
+                      {a.serial_no}
+                    </span>
+                    <span className="text-slate-700 dark:text-slate-300">
                       {a.model_code} ({a.equipment_type})
                     </span>
                   </div>
@@ -1028,7 +1034,7 @@ export default function YantraDeskConsole() {
 
               <form
                 onSubmit={handleAddAsset}
-                className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-800"
+                className="grid grid-cols-2 gap-2.5 pt-4 border-t border-slate-200 dark:border-slate-800"
               >
                 <Input
                   placeholder="Serial No (e.g. CH-9901)"

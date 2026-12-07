@@ -25,7 +25,7 @@ export function TicketDrawer({
       <DialogContent side="right" className="space-y-6">
         <div className="space-y-2 pr-8">
           <div className="flex items-center gap-2.5">
-            <DialogTitle className="font-mono text-amber-300">
+            <DialogTitle className="font-mono text-amber-600 dark:text-amber-300">
               {ticket.id}
             </DialogTitle>
             <StatusBadge status={ticket.status} />
@@ -33,9 +33,9 @@ export function TicketDrawer({
               {ticket.severity}
             </Badge>
           </div>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             Warranty Decision:{" "}
-            <span className="text-slate-200 font-medium">
+            <span className="text-slate-900 dark:text-slate-200 font-medium">
               {ticket.warranty_decision || "Pending"}
             </span>
           </p>
@@ -160,7 +160,7 @@ export function TicketDrawer({
                   )}
                   <ConfidenceBar score={a.confidence_score} />
                 </div>
-                <p className="text-slate-200">{a.decision_summary}</p>
+                <p className="text-slate-800 dark:text-slate-200">{a.decision_summary}</p>
               </div>
             ))}
           </div>
