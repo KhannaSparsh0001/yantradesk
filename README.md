@@ -135,12 +135,25 @@ YantraDesk uses a **hybrid specialist + reasoning architecture** where **SIE Ser
    ```
 
    Scan the QR code in the terminal with WhatsApp (**Linked Devices → Link a Device**).
-6. **Run the Automated End-to-End Verification Scripts:**
+6. **Run the Full Automated Test Suite:**
 
    ```powershell
-   .\scripts\verify_5_cases.ps1
-   .\scripts\verify_level_6_and_7.ps1
+   .\scripts\run_all_tests.ps1 -SkipCargoTest
    ```
+
+   *(Run `cargo test` when the backend isn't running, or run `.\scripts\run_all_tests.ps1` without `-SkipCargoTest` once `cargo run` is stopped? Note: `verify_*` scripts require `cargo run` listening on `127.0.0.1:8080`, so run `cargo test` first, start `cargo run`, then run `.\scripts\run_all_tests.ps1 -SkipCargoTest`.)*
+
+---
+
+## Automated Testing Suite
+
+| Script / Command | What It Verifies |
+| :--- | :--- |
+| `cargo test` | Rust unit tests (Argon2/JWT auth, AMC rules, cost-split engine, 3-way QC math, SQLite migrations & seeding). |
+| `.\scripts\verify_admin_apis.ps1` | Health check, `401` auth guard, Supervisor login, Customer/Technician/Vendor CRUD + `phone_history`, `/parts`, and `/settings/ai`. |
+| `.\scripts\verify_5_cases.ps1` | 5-case E2E orchestrator suite: fuzzy SKU matching, ambiguity gate, PM-overdue HITL hold, 30-day repeat-fault forensics, and ₹5,300 3-way QC fraud hold. |
+| `.\scripts\verify_level_6_and_7.ps1` | Live SIE Reranker (`Qwen3-Reranker-0.6B`), `BAAI/bge-m3` embeddings (`1024` dims), non-AMC PDF `400` rejection, Digital AMC `docling` extraction, and clean `CLOSED` QC + stock decrement. |
+| `.\scripts\run_all_tests.ps1` | Master test runner executing all suites sequentially and printing a `PASS` / `FAIL` summary table. |
 
 ---
 
@@ -164,7 +177,9 @@ YantraDesk uses a **hybrid specialist + reasoning architecture** where **SIE Ser
 * `bridge/` — Zero-account Baileys WhatsApp WebSocket QR bridge
 * `docs/workflow.md` — End-to-end operational & agentic workflow diagram
 * `screenshots/` — Admin Console UI screenshots embedded above
-* `scripts/verify_5_cases.ps1` — Automated 5-case verification runner
+* `scripts/run_all_tests.ps1` — Master automated test suite runner (`PASS`/`FAIL` summary)
+* `scripts/verify_admin_apis.ps1` — Automated CRUD, `phone_history`, auth, and AI settings tests
+* `scripts/verify_5_cases.ps1` — Automated 5-case E2E verification runner
 * `scripts/verify_level_6_and_7.ps1` — Automated SIE model checks, Digital AMC PDF gate, and clean QC closure runner
 
 ---
