@@ -6,6 +6,20 @@ use crate::config::AppConfig;
 /// Delivers a Guard-approved outbound message via either the local Baileys QR Bridge
 /// (`WHATSAPP_BRIDGE_URL`) or Meta WhatsApp Cloud API (`WHATSAPP_ACCESS_TOKEN`).
 pub async fn deliver_outbound(config: &AppConfig, to_phone: &str, text: &str) {
+    // Safety lock: if WHATSAPP_ALLOWED_NUMBERS is empty or doesn't include `to_phone` (unless `*`),
+    // skip live external delivery so seeded/test numbers never message real strangers.
+    let allowed = config
+        .whatsapp_allowed_numbers
+        .iter()
+        .any(|n| n == "*" || n == to_phone);
+    if !allowed {
+        tracing::info!(
+            to = to_phone,
+            "Safe-mode: skipped live WhatsApp send (add number to WHATSAPP_ALLOWED_NUMBERS in .env to enable)"
+        );
+        return;
+    }
+
     let client = Client::new();
 
     if !config.whatsapp_bridge_url.trim().is_empty() {

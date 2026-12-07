@@ -25,6 +25,7 @@ pub struct AppConfig {
     pub whatsapp_phone_number_id: String,
     pub whatsapp_bridge_url: String,
     pub whatsapp_bridge_secret: String,
+    pub whatsapp_allowed_numbers: Vec<String>,
     pub media_storage_dir: String,
 }
 
@@ -76,6 +77,12 @@ impl AppConfig {
             whatsapp_bridge_url: env::var("WHATSAPP_BRIDGE_URL")
                 .unwrap_or_else(|_| "http://127.0.0.1:3001".to_string()),
             whatsapp_bridge_secret: env::var("WHATSAPP_BRIDGE_SECRET").unwrap_or_default(),
+            whatsapp_allowed_numbers: env::var("WHATSAPP_ALLOWED_NUMBERS")
+                .unwrap_or_default()
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect(),
             media_storage_dir: env::var("MEDIA_STORAGE_DIR")
                 .unwrap_or_else(|_| "./storage/media".to_string()),
         })

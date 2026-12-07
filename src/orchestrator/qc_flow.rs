@@ -1,3 +1,4 @@
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
@@ -10,8 +11,21 @@ use crate::{
     error::AppError,
     orchestrator::{comms, InboundEvent, OrchestratorOutcome},
     rules::reconciliation::{reconcile_three_way, PartQty, VendorBilledPart},
+    sie::types::ChatMessage,
     AppState,
 };
+
+#[derive(Debug, Deserialize, Default)]
+struct TechPhotoCheck {
+    #[serde(default = "default_true")]
+    is_valid_part_photo: bool,
+    detected_item: Option<String>,
+    confidence: Option<f64>,
+}
+
+fn default_true() -> bool {
+    true
+}
 
 #[derive(Debug, Deserialize, Default)]
 struct ExtractedVendorBill {
@@ -67,11 +81,67 @@ pub async fn process_technician_message(
     let approved: Vec<PartQty> =
         serde_json::from_str(&ticket.approved_parts_json).unwrap_or_default();
     let consumed = extract_consumed_parts(state, &notes, &approved).await;
-    let photo_path = if event.media_type.as_deref() == Some("image") {
+    let mut photo_path = if event.media_type.as_deref() == Some("image") {
         event.media_path.as_deref()
     } else {
         None
     };
+
+    if let Some(ppath) = photo_path {
+        if !state.config.sie_api_key.is_empty() {
+            if let Ok(bytes) = tokio::fs::read(ppath).await {
+                let b64 = BASE64.encode(&bytes);
+                let data_url = format!("data:image/jpeg;base64,{b64}");
+                let prompt = "Inspect this technician completion photo. Does it show an industrial/HVAC spare part, damaged component, or labeled part replacement proof? Return ONLY JSON: {\"is_valid_part_photo\": boolean, \"detected_item\": string, \"confidence\": number}";
+                if let Ok((vis, _)) = state
+                    .sie
+                    .chat_completions(
+                        &state.config.sie_vision_model,
+                        vec![ChatMessage {
+                            role: "user".into(),
+                            content: json!([
+                                { "type": "text", "text": prompt },
+                                { "type": "image_url", "image_url": { "url": data_url } }
+                            ]),
+                        }],
+                        None,
+                        Some(160),
+                    )
+                    .await
+                {
+                    let check: TechPhotoCheck =
+                        extract_json_from_text(&vis).unwrap_or_default();
+                    let _ = repo::append_audit_log(
+                        &state.db,
+                        AuditEntry {
+                            ticket_id: Some(&ticket.id),
+                            actor_id: Some(&tech.id),
+                            stage: "STAGE_4_TECH_PHOTO_VISION",
+                            sie_model_used: Some(&state.config.sie_vision_model),
+                            confidence_score: check.confidence,
+                            rule_evaluated: Some(if check.is_valid_part_photo {
+                                "PHOTO_PROOF_VERIFIED"
+                            } else {
+                                "PHOTO_PROOF_REJECTED"
+                            }),
+                            decision_summary: &format!(
+                                "SIE Vision inspected tech photo: valid={}, item={}",
+                                check.is_valid_part_photo,
+                                check.detected_item.as_deref().unwrap_or("unknown")
+                            ),
+                            guard_passed: None,
+                            raw_json_payload: &vis,
+                        },
+                    )
+                    .await;
+
+                    if !check.is_valid_part_photo {
+                        photo_path = None;
+                    }
+                }
+            }
+        }
+    }
 
     repo::upsert_qc_reconciliation(
         &state.db,
@@ -333,4 +403,13 @@ async fn extract_vendor_bill(state: &AppState, text: &str) -> ExtractedVendorBil
     }
 
     ExtractedVendorBill::default()
+}
+
+fn extract_json_from_text<T: serde::de::DeserializeOwned>(raw: &str) -> Option<T> {
+    if let Ok(v) = serde_json::from_str::<T>(raw.trim()) {
+        return Some(v);
+    }
+    let start = raw.find('{')?;
+    let end = raw.rfind('}')?;
+    serde_json::from_str::<T>(&raw[start..=end]).ok()
 }

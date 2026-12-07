@@ -27,9 +27,24 @@ $c4 = Invoke-RestMethod -Method Post -Uri "$BaseUrl/orchestrator/inbound" -Heade
 $c4 | ConvertTo-Json -Depth 4
 
 Write-Host "`n=== Case 5: 3-Way QC & Vendor Invoice Fraud Hold ===" -ForegroundColor Cyan
-Write-Host "5a. Technician logs completion (without old-part photo -> triggers tech consumption record)..."
-$c5_tech = Invoke-RestMethod -Method Post -Uri "$BaseUrl/orchestrator/inbound" -Headers $h -ContentType "application/json" -Body '{"sender_phone":"+919830011101","text":"Replaced 1 overload relay SKU-RLY-440"}'
-$c5_tech | ConvertTo-Json -Depth 4
+Write-Host "5a. Generating sample old-part proof image & logging Technician completion via /whatsapp/inbound..."
+Add-Type -AssemblyName System.Drawing
+$proofPath = Join-Path $env:TEMP "yantradesk_old_relay_proof.jpg"
+$bmp = New-Object System.Drawing.Bitmap 420, 140
+$gfx = [System.Drawing.Graphics]::FromImage($bmp)
+$gfx.Clear([System.Drawing.Color]::White)
+$font = New-Object System.Drawing.Font("Arial", 14, [System.Drawing.FontStyle]::Bold)
+$gfx.DrawString("BURNT OVERLOAD RELAY", $font, [System.Drawing.Brushes]::DarkRed, 20, 30)
+$gfx.DrawString("PART: SKU-RLY-440 (REPLACED)", $font, [System.Drawing.Brushes]::Black, 20, 75)
+$bmp.Save($proofPath, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+$gfx.Dispose(); $bmp.Dispose()
+
+curl.exe -s -X POST "$BaseUrl/whatsapp/inbound" `
+  -F "sender_phone=+919830011101" `
+  -F "media_type=image" `
+  -F "text=Replaced 1 overload relay SKU-RLY-440" `
+  -F "file=@$proofPath" | Out-Host
+Start-Sleep -Seconds 4
 
 Write-Host "5b. Vendor submits inflated invoice (2 relays @ 4200 vs contracted 3100)..."
 $c5_vend = Invoke-RestMethod -Method Post -Uri "$BaseUrl/orchestrator/inbound" -Headers $h -ContentType "application/json" -Body '{"sender_phone":"+919840011101","text":"{\"invoice_no\":\"INV-2026-991\",\"items\":[{\"sku\":\"SKU-RLY-440\",\"qty\":2,\"unit_rate\":4200}]}"}'
