@@ -1333,3 +1333,126 @@ pub async fn record_asset_pm(
     .await?;
     Ok(())
 }
+
+/// Resolves a disputed QC reconciliation atomically inside a transaction,
+/// updating `qc_reconciliations` to `PASSED` or `WAIVED` and closing the ticket.
+pub async fn resolve_qc_dispute(
+    pool: &SqlitePool,
+    ticket_id: &str,
+    resolution_status: &str,
+    resolution_note: &str,
+    clear_discrepancy: bool,
+) -> Result<(QcReconciliation, QcReconciliation), AppError> {
+    if !matches!(resolution_status, "PASSED" | "WAIVED") {
+        return Err(AppError::BadRequest(
+            "resolution must be PASSED or WAIVED".into(),
+        ));
+    }
+
+    let before = get_qc_by_ticket(pool, ticket_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("No QC record found for ticket {ticket_id}")))?;
+
+    if matches!(before.qc_status.as_str(), "PASSED" | "WAIVED") {
+        return Err(AppError::BadRequest(format!(
+            "QC for ticket {ticket_id} is already resolved ({})",
+            before.qc_status
+        )));
+    }
+
+    let now = Utc::now().to_rfc3339();
+    let new_discrepancy = if clear_discrepancy {
+        0.0
+    } else {
+        before.discrepancy_amount
+    };
+
+    let mut tx = pool.begin().await?;
+
+    sqlx::query(
+        r#"
+        UPDATE qc_reconciliations
+        SET qc_status = ?, discrepancy_amount = ?, payment_hold_reason = ?, updated_at = ?
+        WHERE id = ?
+        "#,
+    )
+    .bind(resolution_status)
+    .bind(new_discrepancy)
+    .bind(resolution_note)
+    .bind(&now)
+    .bind(&before.id)
+    .execute(&mut *tx)
+    .await?;
+
+    sqlx::query("UPDATE service_tickets SET status = 'CLOSED', updated_at = ? WHERE id = ?")
+        .bind(&now)
+        .bind(ticket_id)
+        .execute(&mut *tx)
+        .await?;
+
+    tx.commit().await?;
+
+    let after = get_qc_by_ticket(pool, ticket_id)
+        .await?
+        .ok_or_else(|| AppError::Internal("Resolved QC record missing".into()))?;
+
+    Ok((before, after))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::{init_pool, seed::seed_if_empty};
+
+    #[tokio::test]
+    async fn test_resolve_qc_dispute_closes_ticket() {
+        let pool = init_pool("sqlite::memory:").await.unwrap();
+        seed_if_empty(&pool).await.unwrap();
+
+        let ticket = create_service_ticket(
+            &pool,
+            "cust-001",
+            Some("ast-001"),
+            "BILL_DISPUTED",
+            "P1_SLA_RISK",
+            Some("COVERED"),
+            Some("Relay failed"),
+            r#"[{"sku":"SKU-RLY-440","qty":1}]"#,
+            "{}",
+            Some("tech-001"),
+        )
+        .await
+        .unwrap();
+
+        upsert_qc_reconciliation(
+            &pool,
+            &ticket.id,
+            r#"[{"sku":"SKU-RLY-440","qty":1}]"#,
+            Some("./storage/media/proof.jpg"),
+            Some("INV-991"),
+            r#"[{"sku":"SKU-RLY-440","qty":2,"unit_rate":4200.0}]"#,
+            "QTY_MISMATCH",
+            5300.0,
+            Some("Vendor billed 2 vs 1"),
+        )
+        .await
+        .unwrap();
+
+        let (before, after) = resolve_qc_dispute(
+            &pool,
+            &ticket.id,
+            "PASSED",
+            "Credit note CN-2026-04 received",
+            true,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(before.qc_status, "QTY_MISMATCH");
+        assert_eq!(after.qc_status, "PASSED");
+        assert_eq!(after.discrepancy_amount, 0.0);
+
+        let updated_ticket = get_ticket_by_id(&pool, &ticket.id).await.unwrap().unwrap();
+        assert_eq!(updated_ticket.status, "CLOSED");
+    }
+}
