@@ -249,6 +249,16 @@ export const api = {
     }),
   listQcDisputes: (token: string) =>
     apiFetch<QcReconciliation[]>("/qc/disputes", token),
+  resolveQcDispute: (
+    token: string,
+    ticketId: string,
+    data: { resolution: "PASSED" | "WAIVED"; reason: string; clear_discrepancy?: boolean }
+  ) =>
+    apiFetch<{ ok: boolean; ticket_status: string; qc: QcReconciliation }>(
+      `/qc/${ticketId}/resolve`,
+      token,
+      { method: "POST", body: JSON.stringify(data) }
+    ),
   listAuditFeed: (token: string) => apiFetch<AuditLog[]>("/audit/feed", token),
   listCustomers: (token: string) => apiFetch<Customer[]>("/customers", token),
   getCustomer: (token: string, id: string) =>

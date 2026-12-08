@@ -248,6 +248,25 @@ export default function YantraDeskConsole() {
     }
   }
 
+  async function handleResolveQc(
+    ticketId: string,
+    resolution: "PASSED" | "WAIVED",
+    reason: string
+  ) {
+    if (!token) return;
+    try {
+      await api.resolveQcDispute(token, ticketId, {
+        resolution,
+        reason,
+        clear_discrepancy: true,
+      });
+      toast.success(`QC dispute for ${ticketId} marked ${resolution} & ticket closed`);
+      await refreshAll();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to resolve QC dispute");
+    }
+  }
+
   async function handleSaveAiSettings(e: React.FormEvent) {
     e.preventDefault();
     if (!token) return;
@@ -922,7 +941,7 @@ export default function YantraDeskConsole() {
 
           {tab === "qc" && (
             <div data-tour="qc">
-              <QcMatrix disputes={disputes} tickets={tickets} />
+              <QcMatrix disputes={disputes} tickets={tickets} onResolve={handleResolveQc} />
             </div>
           )}
 

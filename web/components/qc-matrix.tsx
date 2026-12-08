@@ -1,9 +1,11 @@
 "use client";
 
-import React from "react";
-import { AlertTriangle, Camera, CheckCircle2 } from "lucide-react";
+import React, { useState } from "react";
+import { AlertTriangle, Camera, CheckCircle2, ShieldCheck } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -28,10 +30,36 @@ interface VendorItem {
 export function QcMatrix({
   disputes,
   tickets,
+  onResolve,
 }: {
   disputes: QcReconciliation[];
   tickets: ServiceTicket[];
+  onResolve?: (
+    ticketId: string,
+    resolution: "PASSED" | "WAIVED",
+    reason: string
+  ) => Promise<void>;
 }) {
+  const [activePrompt, setActivePrompt] = useState<{
+    ticketId: string;
+    resolution: "PASSED" | "WAIVED";
+  } | null>(null);
+  const [reason, setReason] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  async function submitResolve(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activePrompt || !onResolve || !reason.trim()) return;
+    setSubmitting(true);
+    try {
+      await onResolve(activePrompt.ticketId, activePrompt.resolution, reason.trim());
+      setActivePrompt(null);
+      setReason("");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   if (disputes.length === 0) {
     return (
       <Card>
@@ -133,6 +161,67 @@ export function QcMatrix({
                   })}
                 </TableBody>
               </Table>
+              {onResolve && (
+                <div className="border-t border-slate-200 dark:border-slate-800/80 px-4 py-3 bg-slate-50/70 dark:bg-slate-900/40 flex flex-wrap items-center justify-between gap-3">
+                  {activePrompt?.ticketId === d.ticket_id ? (
+                    <form onSubmit={submitResolve} className="flex flex-wrap items-center gap-2 w-full">
+                      <Badge variant={activePrompt.resolution === "PASSED" ? "emerald" : "amber"}>
+                        {activePrompt.resolution}
+                      </Badge>
+                      <Input
+                        className="flex-1 min-w-[220px] h-9 text-xs"
+                        placeholder="Enter credit note ref or override reason (e.g. Credit note CN-2026-04 received)"
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                        required
+                      />
+                      <Button type="submit" size="sm" disabled={submitting}>
+                        {submitting ? "Settling..." : "Confirm & Close Ticket"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setActivePrompt(null);
+                          setReason("");
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    </form>
+                  ) : (
+                    <>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Supervisor Override: settle once vendor credit note or field proof is verified.
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => {
+                            setActivePrompt({ ticketId: d.ticket_id, resolution: "PASSED" });
+                            setReason("");
+                          }}
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" /> Approve Payout
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setActivePrompt({ ticketId: d.ticket_id, resolution: "WAIVED" });
+                            setReason("");
+                          }}
+                        >
+                          Mark Settled / Waive
+                        </Button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
             </CardContent>
           </Card>
         );
