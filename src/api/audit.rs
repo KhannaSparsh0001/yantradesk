@@ -622,3 +622,82 @@ pub async fn update_ai_settings(
         sie_api_key_masked: mask_secret(&sie_key),
     }))
 }
+
+#[derive(Debug, Serialize)]
+pub struct SettingsStatusResponse {
+    pub bridge_configured: bool,
+    pub bridge_reachable: bool,
+    pub bridge_connected: bool,
+    pub bridge_has_qr: bool,
+    pub bridge_user_id: Option<String>,
+    pub bridge_user_name: Option<String>,
+    pub whatsapp_allowed_count: usize,
+    pub whatsapp_whitelist_mode: String,
+    pub sie_configured: bool,
+    pub llm_configured: bool,
+    pub llm_model: String,
+    pub fail_safe_prefix: String,
+}
+
+pub async fn get_settings_status(
+    _sup: AuthSupervisor,
+    State(state): State<AppState>,
+) -> Result<Json<SettingsStatusResponse>, AppError> {
+    let bridge_url = state.config.whatsapp_bridge_url.trim().trim_end_matches('/');
+    let bridge_configured = !bridge_url.is_empty();
+    let mut bridge_reachable = false;
+    let mut bridge_connected = false;
+    let mut bridge_has_qr = false;
+    let mut bridge_user_id = None;
+    let mut bridge_user_name = None;
+
+    if bridge_configured {
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(2))
+            .build()
+            .ok();
+        if let Some(c) = client {
+            let mut req = c.get(format!("{bridge_url}/status"));
+            if !state.config.whatsapp_bridge_secret.is_empty() {
+                req = req.header("X-Bridge-Secret", &state.config.whatsapp_bridge_secret);
+            }
+            if let Ok(resp) = req.send().await {
+                if resp.status().is_success() {
+                    bridge_reachable = true;
+                    if let Ok(v) = resp.json::<serde_json::Value>().await {
+                        bridge_connected = v.get("connected").and_then(|x| x.as_bool()).unwrap_or(false);
+                        bridge_has_qr = v.get("has_qr").and_then(|x| x.as_bool()).unwrap_or(false);
+                        bridge_user_id = v.get("user_id").and_then(|x| x.as_str()).map(str::to_string);
+                        bridge_user_name = v.get("user_name").and_then(|x| x.as_str()).map(str::to_string);
+                    }
+                }
+            }
+        }
+    }
+
+    let allowed = &state.config.whatsapp_allowed_numbers;
+    let mode = if allowed.is_empty() {
+        "open_except_failsafe".to_string()
+    } else if allowed.iter().any(|n| n == "*") {
+        "wildcard".to_string()
+    } else {
+        "whitelist_locked".to_string()
+    };
+
+    let llm_cfg = state.llm.current_config().await;
+
+    Ok(Json(SettingsStatusResponse {
+        bridge_configured,
+        bridge_reachable,
+        bridge_connected,
+        bridge_has_qr,
+        bridge_user_id,
+        bridge_user_name,
+        whatsapp_allowed_count: allowed.len(),
+        whatsapp_whitelist_mode: mode,
+        sie_configured: state.sie.has_api_key().await,
+        llm_configured: !llm_cfg.api_key.trim().is_empty(),
+        llm_model: llm_cfg.model,
+        fail_safe_prefix: "+9100000...".to_string(),
+    }))
+}

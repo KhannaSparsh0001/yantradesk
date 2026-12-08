@@ -17,6 +17,8 @@ const BRIDGE_PORT = Number(process.env.BRIDGE_PORT || 3001);
 const BRIDGE_SECRET = process.env.WHATSAPP_BRIDGE_SECRET || "";
 
 let sock = null;
+let bridgeConnected = false;
+let latestQr = null;
 const phoneToJid = new Map();
 
 async function getWaVersion() {
@@ -53,12 +55,17 @@ async function startBridge() {
   sock.ev.on("connection.update", (update) => {
     const { connection, lastDisconnect, qr } = update;
     if (qr) {
+      latestQr = qr;
+      bridgeConnected = false;
       console.log("\nScan this QR code with WhatsApp (Linked Devices):");
       qrcode.generate(qr, { small: true });
     }
     if (connection === "open") {
+      bridgeConnected = true;
+      latestQr = null;
       console.log("Baileys WhatsApp bridge connected!");
     } else if (connection === "close") {
+      bridgeConnected = false;
       const statusCode = lastDisconnect?.error?.output?.statusCode;
       const errMsg = lastDisconnect?.error?.message || "unknown";
       if (statusCode === DisconnectReason.loggedOut) {
@@ -144,6 +151,24 @@ async function startBridge() {
 
 function startSendServer() {
   const server = http.createServer(async (req, res) => {
+    if (req.method === "GET" && req.url === "/status") {
+      if (BRIDGE_SECRET && req.headers["x-bridge-secret"] !== BRIDGE_SECRET) {
+        res.writeHead(401);
+        res.end("Unauthorized");
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          connected: bridgeConnected,
+          has_qr: Boolean(latestQr),
+          user_id: sock?.user?.id || null,
+          user_name: sock?.user?.name || null,
+        })
+      );
+      return;
+    }
+
     if (req.method !== "POST" || req.url !== "/send") {
       res.writeHead(404);
       res.end("Not found");

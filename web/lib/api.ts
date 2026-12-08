@@ -159,6 +159,21 @@ export interface VendorProfile {
   sku_count: number;
 }
 
+export interface SettingsStatus {
+  bridge_configured: boolean;
+  bridge_reachable: boolean;
+  bridge_connected: boolean;
+  bridge_has_qr: boolean;
+  bridge_user_id: string | null;
+  bridge_user_name: string | null;
+  whatsapp_allowed_count: number;
+  whatsapp_whitelist_mode: string;
+  sie_configured: boolean;
+  llm_configured: boolean;
+  llm_model: string;
+  fail_safe_prefix: string;
+}
+
 export interface AiSettings {
   llm_base_url: string;
   llm_model: string;
@@ -434,5 +449,16 @@ export const api = {
     apiFetch<AiSettings>("/settings/ai", token, {
       method: "PATCH",
       body: JSON.stringify(data),
+    }),
+  getSettingsStatus: (token: string) =>
+    apiFetch<SettingsStatus>("/settings/status", token),
+  changePassword: (
+    token: string,
+    current_password: string,
+    new_password: string
+  ) =>
+    apiFetch<{ ok: boolean }>("/auth/change-password", token, {
+      method: "POST",
+      body: JSON.stringify({ current_password, new_password }),
     }),
 };

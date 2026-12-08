@@ -52,6 +52,7 @@ import {
   PmWatchlistItem,
   QcReconciliation,
   ServiceTicket,
+  SettingsStatus,
   SupervisorInfo,
   Technician,
   TicketDetail,
@@ -69,7 +70,7 @@ const TAB_TITLES: Record<Tab, string> = {
   contracts: "AMC Contracts & Clauses",
   inventory: "Field Technicians & Spare Parts",
   audit: "Live Agent Activity & SIE Telemetry",
-  ai_settings: "AI Model & API Configuration",
+  ai_settings: "Settings & AI Configuration",
 };
 
 export default function YantraDeskConsole() {
@@ -95,6 +96,9 @@ export default function YantraDeskConsole() {
   const [vendors, setVendors] = useState<VendorProfile[]>([]);
   const [parts, setParts] = useState<PartCatalogItem[]>([]);
   const [pmWatchlist, setPmWatchlist] = useState<PmWatchlistItem[]>([]);
+  const [settingsSubTab, setSettingsSubTab] = useState<"ai" | "security">("ai");
+  const [settingsStatus, setSettingsStatus] = useState<SettingsStatus | null>(null);
+  const [pwdForm, setPwdForm] = useState({ current: "", next: "", confirm: "" });
   const [aiSettings, setAiSettings] = useState<AiSettings | null>(null);
   const [aiForm, setAiForm] = useState({
     llm_base_url: "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -193,7 +197,7 @@ export default function YantraDeskConsole() {
     if (!token) return;
     setLoading(true);
     try {
-      const [t, d, c, ct, a, tech, vend, p, ai, pm] = await Promise.all([
+      const [t, d, c, ct, a, tech, vend, p, ai, pm, cfg] = await Promise.all([
         api.listTickets(token),
         api.listQcDisputes(token),
         api.listCustomers(token),
@@ -204,6 +208,7 @@ export default function YantraDeskConsole() {
         api.listParts(token),
         api.getAiSettings(token).catch(() => null),
         api.listPmWatchlist(token).catch(() => [] as PmWatchlistItem[]),
+        api.getSettingsStatus(token).catch(() => null),
       ]);
       setTickets(t);
       setDisputes(d);
@@ -214,6 +219,7 @@ export default function YantraDeskConsole() {
       setVendors(vend);
       setParts(p);
       setPmWatchlist(pm);
+      if (cfg) setSettingsStatus(cfg);
       if (ai) {
         setAiSettings(ai);
         setAiForm((prev) => ({
@@ -264,6 +270,26 @@ export default function YantraDeskConsole() {
       await refreshAll();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to resolve QC dispute");
+    }
+  }
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    if (pwdForm.next.length < 6) {
+      toast.error("New password must be at least 6 characters");
+      return;
+    }
+    if (pwdForm.next !== pwdForm.confirm) {
+      toast.error("New passwords do not match");
+      return;
+    }
+    try {
+      await api.changePassword(token, pwdForm.current, pwdForm.next);
+      toast.success("Supervisor password updated");
+      setPwdForm({ current: "", next: "", confirm: "" });
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Password update failed");
     }
   }
 
@@ -781,7 +807,7 @@ export default function YantraDeskConsole() {
               onClick={() => setTab("ai_settings")}
               icon={<Settings className="w-4 h-4" />}
             >
-              AI Model &amp; API
+              Settings &amp; AI
             </SideBtn>
           </nav>
         </div>
@@ -1723,7 +1749,34 @@ export default function YantraDeskConsole() {
           )}
 
           {tab === "ai_settings" && (
-            <div className="grid lg:grid-cols-2 gap-6 items-start">
+            <div className="space-y-5">
+              <div className="inline-flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900/70">
+                <button
+                  type="button"
+                  onClick={() => setSettingsSubTab("ai")}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                    settingsSubTab === "ai"
+                      ? "bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                  }`}
+                >
+                  AI Model &amp; API
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSettingsSubTab("security")}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                    settingsSubTab === "security"
+                      ? "bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                  }`}
+                >
+                  WhatsApp &amp; Security
+                </button>
+              </div>
+
+              {settingsSubTab === "ai" && (
+                <div className="grid lg:grid-cols-2 gap-6 items-start">
               <Card>
                 <CardHeader>
                   <CardTitle>Custom AI Model &amp; API Key (Live Runtime)</CardTitle>
@@ -1903,6 +1956,132 @@ export default function YantraDeskConsole() {
                   </p>
                 </CardContent>
               </Card>
+            </div>
+              )}
+
+              {settingsSubTab === "security" && (
+                <div className="grid lg:grid-cols-2 gap-6 items-start">
+                  <Card>
+                    <CardHeader className="flex flex-row items-center justify-between">
+                      <CardTitle>WhatsApp Bridge &amp; Safe-Mode Status</CardTitle>
+                      <Button variant="secondary" size="sm" onClick={refreshAll}>
+                        <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+                        Check
+                      </Button>
+                    </CardHeader>
+                    <CardContent className="space-y-4 text-xs">
+                      <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60">
+                        <div>
+                          <div className="font-semibold text-sm text-slate-900 dark:text-white">
+                            Baileys WhatsApp Bridge
+                          </div>
+                          <div className="text-slate-500 dark:text-slate-400 mt-0.5">
+                            {settingsStatus?.bridge_connected
+                              ? `Linked: ${settingsStatus.bridge_user_name || "WhatsApp"} (${settingsStatus.bridge_user_id || "active"})`
+                              : settingsStatus?.bridge_has_qr
+                                ? "Bridge running — scan QR in Terminal 3"
+                                : settingsStatus?.bridge_reachable
+                                  ? "Bridge reachable — connecting..."
+                                  : "Bridge unreachable (start Terminal 3: cd bridge && npm start)"}
+                          </div>
+                        </div>
+                        <Badge
+                          variant={
+                            settingsStatus?.bridge_connected
+                              ? "emerald"
+                              : settingsStatus?.bridge_reachable
+                                ? "amber"
+                                : "rose"
+                          }
+                        >
+                          {settingsStatus?.bridge_connected
+                            ? "CONNECTED"
+                            : settingsStatus?.bridge_has_qr
+                              ? "SCAN QR"
+                              : settingsStatus?.bridge_reachable
+                                ? "CONNECTING"
+                                : "OFFLINE"}
+                        </Badge>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800">
+                          <div className="text-slate-500 dark:text-slate-400">Outbound Guardrail</div>
+                          <div className="font-semibold text-slate-900 dark:text-white mt-1">
+                            {settingsStatus?.whatsapp_whitelist_mode === "whitelist_locked"
+                              ? `Whitelist Locked (${settingsStatus.whatsapp_allowed_count})`
+                              : settingsStatus?.whatsapp_whitelist_mode === "wildcard"
+                                ? "Wildcard (*)"
+                                : "Prod + Fail-Safe"}
+                          </div>
+                          <div className="text-[11px] text-slate-400 mt-0.5">
+                            Blocks {settingsStatus?.fail_safe_prefix || "+9100000..."}
+                          </div>
+                        </div>
+                        <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800">
+                          <div className="text-slate-500 dark:text-slate-400">Active AI Keys</div>
+                          <div className="font-semibold text-slate-900 dark:text-white mt-1">
+                            SIE: {settingsStatus?.sie_configured ? "Configured" : "Missing"} · LLM:{" "}
+                            {settingsStatus?.llm_configured ? "Configured" : "Missing"}
+                          </div>
+                          <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                            Model: {settingsStatus?.llm_model || "—"}
+                          </div>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Supervisor Security &amp; Preferences</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-5">
+                      <form onSubmit={handleChangePassword} className="space-y-3">
+                        <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                          Change Supervisor Password ({supervisor?.email})
+                        </div>
+                        <Input
+                          type="password"
+                          placeholder="Current password"
+                          value={pwdForm.current}
+                          onChange={(e) => setPwdForm({ ...pwdForm, current: e.target.value })}
+                          required
+                        />
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <Input
+                            type="password"
+                            placeholder="New password (min 6 chars)"
+                            value={pwdForm.next}
+                            onChange={(e) => setPwdForm({ ...pwdForm, next: e.target.value })}
+                            required
+                          />
+                          <Input
+                            type="password"
+                            placeholder="Confirm new password"
+                            value={pwdForm.confirm}
+                            onChange={(e) => setPwdForm({ ...pwdForm, confirm: e.target.value })}
+                            required
+                          />
+                        </div>
+                        <Button type="submit" className="w-full">
+                          Update Password
+                        </Button>
+                      </form>
+
+                      <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap gap-2">
+                        <Button variant="secondary" size="sm" onClick={() => setTourOpen(true)}>
+                          <HelpCircle className="w-3.5 h-3.5" /> Replay Guided Tour
+                        </Button>
+                        <Button variant="secondary" size="sm" onClick={toggleTheme}>
+                          {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                          Switch to {darkMode ? "Light" : "Dark"} Theme
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
             </div>
           )}
         </main>

@@ -95,6 +95,8 @@ async fn main() {
     let app = Router::new()
         .route("/health", get(health_check))
         .route("/auth/login", post(auth::login))
+        .route("/auth/change-password", post(auth::change_password))
+        .route("/settings/status", get(api::audit::get_settings_status))
         .route(
             "/customers",
             get(api::customers::list_customers).post(api::customers::create_customer),

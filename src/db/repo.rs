@@ -66,6 +66,30 @@ pub async fn find_supervisor_by_email(
     Ok(row)
 }
 
+pub async fn find_supervisor_by_id(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<Option<Supervisor>, AppError> {
+    let row = sqlx::query_as::<_, Supervisor>("SELECT * FROM supervisors WHERE id = ?")
+        .bind(id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(row)
+}
+
+pub async fn update_supervisor_password(
+    pool: &SqlitePool,
+    id: &str,
+    password_hash: &str,
+) -> Result<(), AppError> {
+    sqlx::query("UPDATE supervisors SET password_hash = ? WHERE id = ?")
+        .bind(password_hash)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 pub async fn find_customer_by_phone(
     pool: &SqlitePool,
     phone: &str,
