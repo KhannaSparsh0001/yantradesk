@@ -105,6 +105,72 @@ pub async fn list_qc_disputes(
     Ok(Json(rows))
 }
 
+#[derive(Debug, Deserialize)]
+pub struct ResolveQcRequest {
+    pub resolution: String,
+    pub reason: String,
+    pub clear_discrepancy: Option<bool>,
+}
+
+pub async fn resolve_qc_dispute(
+    sup: AuthSupervisor,
+    State(state): State<AppState>,
+    Path(ticket_id): Path<String>,
+    Json(req): Json<ResolveQcRequest>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let resolution = req.resolution.trim().to_uppercase();
+    if !matches!(resolution.as_str(), "PASSED" | "WAIVED") {
+        return Err(AppError::BadRequest(
+            "resolution must be PASSED or WAIVED".into(),
+        ));
+    }
+    let reason = req.reason.trim();
+    if reason.is_empty() {
+        return Err(AppError::BadRequest(
+            "reason is required to resolve a QC dispute".into(),
+        ));
+    }
+
+    let (before, after) = repo::resolve_qc_dispute(
+        &state.db,
+        &ticket_id,
+        &resolution,
+        reason,
+        req.clear_discrepancy.unwrap_or(true),
+    )
+    .await?;
+
+    let _ = repo::append_audit_log(
+        &state.db,
+        AuditEntry {
+            ticket_id: Some(&ticket_id),
+            actor_id: Some(&sup.id),
+            stage: "STAGE_5_QC_OVERRIDE",
+            sie_model_used: None,
+            confidence_score: None,
+            rule_evaluated: Some("SUPERVISOR_QC_RESOLVED"),
+            decision_summary: &format!(
+                "Supervisor resolved QC for {} as {} ({})",
+                ticket_id, resolution, reason
+            ),
+            guard_passed: None,
+            raw_json_payload: &json!({
+                "before": before,
+                "after": after,
+                "reason": reason,
+            })
+            .to_string(),
+        },
+    )
+    .await;
+
+    Ok(Json(json!({
+        "ok": true,
+        "ticket_status": "CLOSED",
+        "qc": after,
+    })))
+}
+
 pub async fn get_ticket_audit(
     _sup: AuthSupervisor,
     State(state): State<AppState>,
