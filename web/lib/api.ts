@@ -168,6 +168,22 @@ export interface AiSettings {
   sie_api_key_masked: string | null;
 }
 
+export interface PmWatchlistItem {
+  asset_id: string;
+  serial_no: string;
+  model_code: string;
+  equipment_type: string;
+  customer_id: string;
+  company_name: string;
+  contract_no: string | null;
+  pm_interval_days: number;
+  last_pm_at: string | null;
+  days_since_pm: number;
+  pm_overdue_days: number;
+  days_until_due: number;
+  pm_status: "OVERDUE" | "DUE_SOON" | "COMPLIANT" | string;
+}
+
 export interface TicketDetail {
   ticket: ServiceTicket;
   qc: QcReconciliation | null;
@@ -387,6 +403,13 @@ export const api = {
     ),
   listPurchaseOrders: (token: string) =>
     apiFetch<PurchaseOrder[]>("/purchase-orders", token),
+  listPmWatchlist: (token: string) =>
+    apiFetch<PmWatchlistItem[]>("/assets/pm-watchlist", token),
+  logAssetPm: (token: string, assetId: string, summary?: string) =>
+    apiFetch<{ ok: boolean; asset_id: string }>(`/assets/${assetId}/log-pm`, token, {
+      method: "POST",
+      body: JSON.stringify({ summary }),
+    }),
   getAiSettings: (token: string) =>
     apiFetch<AiSettings>("/settings/ai", token),
   updateAiSettings: (

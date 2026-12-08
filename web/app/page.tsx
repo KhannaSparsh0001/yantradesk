@@ -49,6 +49,7 @@ import {
   Customer,
   PartCatalogItem,
   PhoneHistory,
+  PmWatchlistItem,
   QcReconciliation,
   ServiceTicket,
   SupervisorInfo,
@@ -92,6 +93,7 @@ export default function YantraDeskConsole() {
   const [technicians, setTechnicians] = useState<Technician[]>([]);
   const [vendors, setVendors] = useState<VendorProfile[]>([]);
   const [parts, setParts] = useState<PartCatalogItem[]>([]);
+  const [pmWatchlist, setPmWatchlist] = useState<PmWatchlistItem[]>([]);
   const [aiSettings, setAiSettings] = useState<AiSettings | null>(null);
   const [aiForm, setAiForm] = useState({
     llm_base_url: "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -190,7 +192,7 @@ export default function YantraDeskConsole() {
     if (!token) return;
     setLoading(true);
     try {
-      const [t, d, c, ct, a, tech, vend, p, ai] = await Promise.all([
+      const [t, d, c, ct, a, tech, vend, p, ai, pm] = await Promise.all([
         api.listTickets(token),
         api.listQcDisputes(token),
         api.listCustomers(token),
@@ -200,6 +202,7 @@ export default function YantraDeskConsole() {
         api.listVendors(token),
         api.listParts(token),
         api.getAiSettings(token).catch(() => null),
+        api.listPmWatchlist(token).catch(() => [] as PmWatchlistItem[]),
       ]);
       setTickets(t);
       setDisputes(d);
@@ -209,6 +212,7 @@ export default function YantraDeskConsole() {
       setTechnicians(tech);
       setVendors(vend);
       setParts(p);
+      setPmWatchlist(pm);
       if (ai) {
         setAiSettings(ai);
         setAiForm((prev) => ({
@@ -231,6 +235,17 @@ export default function YantraDeskConsole() {
     const id = setInterval(refreshAll, 5000);
     return () => clearInterval(id);
   }, [token, autoRefresh, refreshAll]);
+
+  async function handleLogPm(assetId: string, serialNo: string) {
+    if (!token) return;
+    try {
+      await api.logAssetPm(token, assetId);
+      toast.success(`Preventive Maintenance logged for ${serialNo}`);
+      await refreshAll();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to log PM");
+    }
+  }
 
   async function handleSaveAiSettings(e: React.FormEvent) {
     e.preventDefault();
@@ -911,7 +926,8 @@ export default function YantraDeskConsole() {
           )}
 
           {tab === "customers" && (
-            <div className="grid lg:grid-cols-3 gap-6" data-tour="customers">
+            <div className="space-y-6" data-tour="customers">
+              <div className="grid lg:grid-cols-3 gap-6">
               <Card className="lg:col-span-2">
                 <CardHeader>
                   <CardTitle>Customer Profiles &amp; Equipment Assets</CardTitle>
@@ -1013,6 +1029,95 @@ export default function YantraDeskConsole() {
                       Create Customer
                     </Button>
                   </form>
+                </CardContent>
+              </Card>
+              </div>
+
+              <Card>
+                <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle>Preventive Maintenance (PM) Alert &amp; Overdue Watchlist</CardTitle>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Assets overdue or due within 15 days risk <code>VOID_PM_SKIPPED</code> on breakdown.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="rose">
+                      {pmWatchlist.filter((i) => i.pm_status === "OVERDUE").length} Overdue
+                    </Badge>
+                    <Badge variant="amber">
+                      {pmWatchlist.filter((i) => i.pm_status === "DUE_SOON").length} Due Soon
+                    </Badge>
+                    <Badge variant="emerald">
+                      {pmWatchlist.filter((i) => i.pm_status === "COMPLIANT").length} Compliant
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="p-0">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Asset</TableHead>
+                        <TableHead>Customer</TableHead>
+                        <TableHead>AMC / Interval</TableHead>
+                        <TableHead>PM Age</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Action</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {pmWatchlist.map((item) => (
+                        <TableRow key={item.asset_id}>
+                          <TableCell className="text-xs">
+                            <div className="font-mono font-semibold text-amber-700 dark:text-amber-300">
+                              {item.serial_no}
+                            </div>
+                            <div className="text-slate-500 dark:text-slate-400">
+                              {item.equipment_type} · {item.model_code}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-xs text-slate-800 dark:text-slate-200">
+                            {item.company_name}
+                          </TableCell>
+                          <TableCell className="text-xs text-slate-600 dark:text-slate-400">
+                            {item.contract_no || "No AMC"} · {item.pm_interval_days}d
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            <span className="font-semibold text-slate-900 dark:text-white">
+                              {item.days_since_pm}d
+                            </span>{" "}
+                            <span className="text-slate-500 dark:text-slate-400">
+                              {item.pm_status === "OVERDUE"
+                                ? `(${item.pm_overdue_days}d overdue)`
+                                : `(${item.days_until_due}d left)`}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              variant={
+                                item.pm_status === "OVERDUE"
+                                  ? "rose"
+                                  : item.pm_status === "DUE_SOON"
+                                    ? "amber"
+                                    : "emerald"
+                              }
+                            >
+                              {item.pm_status}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => handleLogPm(item.asset_id, item.serial_no)}
+                            >
+                              Log PM Done
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 </CardContent>
               </Card>
             </div>

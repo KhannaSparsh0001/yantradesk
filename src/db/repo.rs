@@ -1194,3 +1194,142 @@ pub async fn upsert_system_setting(
     .await?;
     Ok(())
 }
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PmWatchlistItem {
+    pub asset_id: String,
+    pub serial_no: String,
+    pub model_code: String,
+    pub equipment_type: String,
+    pub customer_id: String,
+    pub company_name: String,
+    pub contract_no: Option<String>,
+    pub pm_interval_days: i64,
+    pub last_pm_at: Option<String>,
+    pub days_since_pm: i64,
+    pub pm_overdue_days: i64,
+    pub days_until_due: i64,
+    pub pm_status: String,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+struct PmWatchlistSqlRow {
+    asset_id: String,
+    serial_no: String,
+    model_code: String,
+    equipment_type: String,
+    install_date: String,
+    customer_id: String,
+    company_name: String,
+    contract_no: Option<String>,
+    pm_interval_days: Option<i64>,
+    last_pm_at: Option<String>,
+}
+
+pub async fn list_pm_watchlist(pool: &SqlitePool) -> Result<Vec<PmWatchlistItem>, AppError> {
+    let rows = sqlx::query_as::<_, PmWatchlistSqlRow>(
+        r#"
+        SELECT
+            a.id AS asset_id,
+            a.serial_no,
+            a.model_code,
+            a.equipment_type,
+            a.install_date,
+            a.customer_id,
+            c.company_name,
+            amc.contract_no,
+            amc.pm_interval_days,
+            (
+                SELECT MAX(sh.performed_at)
+                FROM service_history sh
+                WHERE sh.asset_id = a.id AND sh.service_type = 'PREVENTIVE_MAINTENANCE'
+            ) AS last_pm_at
+        FROM assets a
+        JOIN customers c ON c.id = a.customer_id
+        LEFT JOIN amc_contracts amc ON amc.id = a.amc_contract_id
+        ORDER BY a.serial_no ASC
+        "#,
+    )
+    .fetch_all(pool)
+    .await?;
+
+    let now = Utc::now();
+    let mut items: Vec<PmWatchlistItem> = rows
+        .into_iter()
+        .map(|r| {
+            let interval = r.pm_interval_days.unwrap_or(90);
+            let ref_date_str = r.last_pm_at.as_deref().unwrap_or(&r.install_date);
+            let days_since = chrono::DateTime::parse_from_rfc3339(ref_date_str)
+                .map(|dt| (now - dt.with_timezone(&Utc)).num_days().max(0))
+                .unwrap_or(0);
+            let overdue = (days_since - interval).max(0);
+            let until_due = (interval - days_since).max(0);
+            let status = if overdue > 0 {
+                "OVERDUE"
+            } else if until_due <= 15 {
+                "DUE_SOON"
+            } else {
+                "COMPLIANT"
+            };
+            PmWatchlistItem {
+                asset_id: r.asset_id,
+                serial_no: r.serial_no,
+                model_code: r.model_code,
+                equipment_type: r.equipment_type,
+                customer_id: r.customer_id,
+                company_name: r.company_name,
+                contract_no: r.contract_no,
+                pm_interval_days: interval,
+                last_pm_at: r.last_pm_at,
+                days_since_pm: days_since,
+                pm_overdue_days: overdue,
+                days_until_due: until_due,
+                pm_status: status.to_string(),
+            }
+        })
+        .collect();
+
+    items.sort_by(|a, b| {
+        let rank = |s: &str| match s {
+            "OVERDUE" => 0,
+            "DUE_SOON" => 1,
+            _ => 2,
+        };
+        rank(&a.pm_status)
+            .cmp(&rank(&b.pm_status))
+            .then_with(|| b.pm_overdue_days.cmp(&a.pm_overdue_days))
+            .then_with(|| a.days_until_due.cmp(&b.days_until_due))
+    });
+
+    Ok(items)
+}
+
+pub async fn get_asset_by_id(pool: &SqlitePool, id: &str) -> Result<Option<Asset>, AppError> {
+    let row = sqlx::query_as::<_, Asset>("SELECT * FROM assets WHERE id = ?")
+        .bind(id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(row)
+}
+
+pub async fn record_asset_pm(
+    pool: &SqlitePool,
+    asset_id: &str,
+    summary: &str,
+) -> Result<(), AppError> {
+    let id = format!("hist-{}", &Uuid::new_v4().to_string()[..8]);
+    let now = Utc::now().to_rfc3339();
+    sqlx::query(
+        r#"
+        INSERT INTO service_history (id, asset_id, ticket_id, service_type, sku_replaced, fault_summary, performed_at)
+        VALUES (?, ?, NULL, 'PREVENTIVE_MAINTENANCE', NULL, ?, ?)
+        "#,
+    )
+    .bind(&id)
+    .bind(asset_id)
+    .bind(summary)
+    .bind(&now)
+    .execute(pool)
+    .await?;
+    Ok(())
+}

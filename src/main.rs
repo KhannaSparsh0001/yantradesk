@@ -107,6 +107,8 @@ async fn main() {
             "/customers/{id}/assets",
             post(api::customers::create_asset),
         )
+        .route("/assets/pm-watchlist", get(api::customers::list_pm_watchlist))
+        .route("/assets/{id}/log-pm", post(api::customers::log_asset_pm))
         .route(
             "/contracts",
             get(api::contracts::list_contracts).post(api::contracts::create_digital_amc),
