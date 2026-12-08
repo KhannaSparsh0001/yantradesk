@@ -87,3 +87,16 @@ Assert-True ($parts.Count -ge 4) "Expected >= 4 seeded parts"
 $ai = Invoke-RestMethod -Uri "$Base/settings/ai" -Headers $h
 Assert-True (-not [string]::IsNullOrWhiteSpace($ai.llm_model)) "Expected llm_model in /settings/ai"
 Write-Host "Parts ($($parts.Count)) & AI Settings (model=$($ai.llm_model)) OK" -ForegroundColor Green
+
+Write-Host "`n=== 6. PM Watchlist & QC Resolve Endpoint Guards ===" -ForegroundColor Cyan
+$pm = Invoke-RestMethod -Uri "$Base/assets/pm-watchlist" -Headers $h
+Assert-True ($pm.Count -ge 1) "Expected >= 1 asset in /assets/pm-watchlist"
+
+$qcBadStatus = 0
+try {
+    Invoke-RestMethod -Method Post -Uri "$Base/qc/nonexistent-tkt/resolve" -Headers $h -ContentType "application/json" -Body '{"resolution":"PASSED","reason":"test"}' | Out-Null
+} catch {
+    $qcBadStatus = $_.Exception.Response.StatusCode.value__
+}
+Assert-True ($qcBadStatus -eq 404) "Expected 404 on unknown QC resolve, got $qcBadStatus"
+Write-Host "PM Watchlist ($($pm.Count) assets) & QC Resolve 404 Guard OK" -ForegroundColor Green
