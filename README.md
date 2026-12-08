@@ -176,6 +176,7 @@ YantraDesk uses a **hybrid specialist + reasoning architecture** where **SIE Ser
 * `web/` — Next.js + Tailwind Supervisor & Admin Operations Console
 * `bridge/` — Zero-account Baileys WhatsApp WebSocket QR bridge
 * `docs/workflow.md` — End-to-end operational & agentic workflow diagram
+* `samples/` — Ready-to-use demo files (`valid_amc_contract.pdf`, `non_amc_invoice.pdf`, `burnt_overload_relay_SKU-RLY-440.jpg`)
 * `screenshots/` — Admin Console UI screenshots embedded above
 * `scripts/run_all_tests.ps1` — Master automated test suite runner (`PASS`/`FAIL` summary)
 * `scripts/verify_admin_apis.ps1` — Automated CRUD, `phone_history`, auth, and AI settings tests
