@@ -156,20 +156,20 @@ All specialist models run **inside SIE Serverless** using your single `SIE_API_K
 
 * [ ] **Dashboard:** 4 KPI cards (`Total Service Tickets`, `Held for HITL Approval`, `Vendor Overbilling Blocked ₹5,300`, `SIE Audit & Guard Events`), Pending Approvals, **Latest Agent Decisions**, Registered B2B Accounts.
 * [ ] **Tickets & Approvals:** High-contrast ticket IDs, `CostSplitPills`, `Approve`/`Reject`, and **Inspect** Slide-Over Drawer (WhatsApp bubbles + `GUARD PASS` + SIE timeline).
-* [ ] **3-Way QC Matrix:** `Approved Qty` (`1`) vs `Tech Consumed` (`1`) vs `Vendor Billed` (`2`), `Photo Proof Verified` badge, `Blocked ₹5,300`.
-* [ ] **Customers & Assets:** Create/edit customers, attach custom equipment types (`Boiler`, `CNC_Lathe`, etc. via editable preset input).
-* [ ] **Techs & Parts:** Add custom technicians (`POST /technicians`) and custom spare parts + rate cards (`POST /parts`).
-* [ ] **AMC Contracts:** View clauses, create a **Digital AMC** with a required signed PDF upload (`POST /amc-contracts`), and verify non-AMC PDF rejection.
-* [ ] **Live Agent Feed:** Verify SIE model badges (`Qwen/Qwen3.5-4B`, `Qwen/Qwen3-Reranker-0.6B`, `Qwen/Qwen3Guard-Gen-4B`), confidence bars, and Guard verdicts.
+* [ ] **3-Way QC Matrix:** `Approved Qty` (`1`) vs `Tech Consumed` (`1`) vs `Vendor Billed` (`2`), `Photo Proof Verified` badge, `Blocked ₹5,300`, and **Approve Payout / Mark Settled** (`POST /qc/{ticket_id}/resolve`).
+* [ ] **Customers & Assets:** Create/edit customers, attach custom equipment types (`Boiler`, `CNC_Lathe`), edit phone (`phone_history`), and check **PM Watchlist** (`OVERDUE` / `DUE_SOON` + **Log PM Done**).
+* [ ] **Techs & Parts & Vendors:** Filter technicians by **Zone** and view **Active Workload**, add custom technicians (`POST /technicians`), custom vendors (`POST /vendors`), and custom spare parts (`POST /parts`).
+* [ ] **AMC Contracts:** View clauses, open stored signed PDFs in a new tab (`GET /contracts/{id}/pdf`), create a **Digital AMC** with a required signed PDF upload (`POST /contracts`), and verify non-AMC PDF rejection.
+* [ ] **Live Agent Feed & AI Model & API:** Verify SIE model badges (`Qwen/Qwen3.5-4B`, `Qwen/Qwen3-Reranker-0.6B`, `Qwen/Qwen3Guard-Gen-4B`), confidence bars, Guard verdicts, hot-swap LLM settings (`PATCH /settings/ai`), and replay the **Guided Tour**.
 
 ---
 
 ## 9. Level 9 — Digital AMC PDF Upload & Random-PDF Rejection Test
 
 1. **Create Digital AMC (Valid Contract PDF):**
-   * Open `http://localhost:3000` -> **AMC Contracts** -> click **Create Digital AMC**.
-   * Select a customer, enter a contract reference (e.g., `AMC-2026-IND`), coverage dates, and upload a valid AMC PDF (or `.txt`/`.md` contract file for quick testing).
-   * Verify `POST /amc-contracts` returns `200 OK`, stores the uploaded hard-copy PDF in `amc_contracts`, extracts/indexes clauses into `amc_clauses`, and renders the new contract card with its downloadable PDF badge.
+   * Open `http://localhost:3000` -> **AMC Contracts** -> **+ Create Digital AMC (PDF)**.
+   * Select a customer, enter a contract reference (e.g., `AMC-2026-IND`), coverage dates, and upload `samples/valid_amc_contract.pdf`.
+   * Verify `POST /contracts` returns `201 Created`, stores the uploaded hard-copy PDF in `./storage/contracts/`, extracts/indexes clauses into `amc_clauses`, and renders the clickable PDF filename badge (opens in new tab).
 2. **Random / Non-AMC PDF Rejection Gate:**
-   * Repeat **Create Digital AMC** and upload an unrelated PDF (e.g., an invoice, resume, or random document).
-   * Verify the backend validation gate rejects the upload with HTTP `422 Unprocessable Entity` and displays a clear error explaining that the document does not look like an AMC / service contract, preventing non-contract pollution in the clause index.
+   * Repeat **+ Create Digital AMC (PDF)** and upload `samples/non_amc_invoice.pdf` (or any unrelated PDF).
+   * Verify the backend validation gate rejects the upload with HTTP `400 Bad Request` and displays a clear error toast explaining that the document does not look like an AMC / maintenance contract.
