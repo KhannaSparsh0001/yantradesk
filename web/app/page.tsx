@@ -80,6 +80,7 @@ export default function YantraDeskConsole() {
 
   const [tab, setTab] = useState<Tab>("dashboard");
   const [inventorySubTab, setInventorySubTab] = useState<"technicians" | "vendors" | "parts">("technicians");
+  const [techZoneFilter, setTechZoneFilter] = useState<string>("ALL");
   const [tourOpen, setTourOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
@@ -1175,46 +1176,105 @@ export default function YantraDeskConsole() {
               {inventorySubTab === "technicians" && (
                 <div className="grid lg:grid-cols-2 gap-6 items-start">
                   <Card>
-                    <CardHeader>
-                      <CardTitle>Field Technicians ({technicians.length})</CardTitle>
+                    <CardHeader className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <CardTitle>Field Technicians ({technicians.length})</CardTitle>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Zone &amp; Live Workload
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {["ALL", ...Array.from(new Set(technicians.map((t) => t.zone).filter(Boolean)))].map(
+                          (zone) => (
+                            <button
+                              key={zone}
+                              type="button"
+                              onClick={() => setTechZoneFilter(zone)}
+                              className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                                techZoneFilter === zone
+                                  ? "bg-amber-500 text-slate-950 shadow-sm"
+                                  : "border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                              }`}
+                            >
+                              {zone === "ALL" ? "All Zones" : zone}
+                            </button>
+                          )
+                        )}
+                      </div>
                     </CardHeader>
                     <CardContent className="p-0 divide-y divide-slate-200 dark:divide-slate-800/80">
-                      {technicians.map((t) => {
-                        let skills: string[] = [];
-                        try {
-                          const parsed = JSON.parse(t.skills_json);
-                          if (Array.isArray(parsed)) skills = parsed.map(String);
-                        } catch {
-                          if (t.skills_json) skills = [t.skills_json];
-                        }
-                        return (
-                          <div key={t.id} className="p-4 text-xs flex items-center justify-between gap-3">
-                            <div className="space-y-1.5 min-w-0">
-                              <div className="font-semibold text-sm text-slate-900 dark:text-white">
-                                {t.name}{" "}
-                                <span className="text-slate-400 font-normal">
-                                  ({t.zone})
-                                </span>
-                              </div>
-                              <div className="text-slate-500 dark:text-slate-400">
-                                {t.phone} · Lang: {t.preferred_language.toUpperCase()}
-                              </div>
-                              {skills.length > 0 && (
-                                <div className="flex flex-wrap gap-1 pt-0.5">
-                                  {skills.map((s) => (
-                                    <Badge key={s} variant="default">
-                                      {s}
-                                    </Badge>
-                                  ))}
+                      {technicians
+                        .filter((t) => techZoneFilter === "ALL" || t.zone === techZoneFilter)
+                        .map((t) => {
+                          let skills: string[] = [];
+                          try {
+                            const parsed = JSON.parse(t.skills_json);
+                            if (Array.isArray(parsed)) skills = parsed.map(String);
+                          } catch {
+                            if (t.skills_json) skills = [t.skills_json];
+                          }
+                          const assignedTickets = tickets.filter(
+                            (tk) => tk.assigned_tech_id === t.id
+                          );
+                          const activeTickets = assignedTickets.filter(
+                            (tk) => tk.status !== "CLOSED" && tk.status !== "REJECTED"
+                          );
+                          return (
+                            <div key={t.id} className="p-4 text-xs flex items-start justify-between gap-3">
+                              <div className="space-y-1.5 min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-semibold text-sm text-slate-900 dark:text-white">
+                                    {t.name}{" "}
+                                    <span className="text-slate-400 font-normal">
+                                      ({t.zone})
+                                    </span>
+                                  </span>
+                                  <Badge
+                                    variant={
+                                      activeTickets.length === 0
+                                        ? "emerald"
+                                        : activeTickets.length === 1
+                                          ? "amber"
+                                          : "rose"
+                                    }
+                                  >
+                                    {activeTickets.length} active · {assignedTickets.length} total
+                                  </Badge>
                                 </div>
-                              )}
+                                <div className="text-slate-500 dark:text-slate-400">
+                                  {t.phone} · Lang: {t.preferred_language.toUpperCase()}
+                                </div>
+                                {skills.length > 0 && (
+                                  <div className="flex flex-wrap gap-1 pt-0.5">
+                                    {skills.map((s) => (
+                                      <Badge key={s} variant="default">
+                                        {s}
+                                      </Badge>
+                                    ))}
+                                  </div>
+                                )}
+                                {activeTickets.length > 0 && (
+                                  <div className="flex flex-wrap gap-1.5 pt-1">
+                                    {activeTickets.map((tk) => (
+                                      <button
+                                        key={tk.id}
+                                        type="button"
+                                        onClick={() => openTicket(tk.id)}
+                                        className="rounded-md border border-amber-300/80 bg-amber-50/70 px-2 py-0.5 font-mono text-[11px] text-amber-800 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20 cursor-pointer"
+                                        title={`Inspect ${tk.id} (${tk.status})`}
+                                      >
+                                        {tk.id} · {tk.status}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                              <Button variant="secondary" size="sm" onClick={() => openTech(t.id)}>
+                                Edit
+                              </Button>
                             </div>
-                            <Button variant="secondary" size="sm" onClick={() => openTech(t.id)}>
-                              Edit
-                            </Button>
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
                     </CardContent>
                   </Card>
 
