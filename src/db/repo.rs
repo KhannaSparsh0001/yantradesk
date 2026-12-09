@@ -1264,9 +1264,9 @@ pub async fn list_pm_watchlist(pool: &SqlitePool) -> Result<Vec<PmWatchlistItem>
             amc.contract_no,
             amc.pm_interval_days,
             (
-                SELECT MAX(sh.performed_at)
+                SELECT MAX(sh.completed_at)
                 FROM service_history sh
-                WHERE sh.asset_id = a.id AND sh.service_type = 'PREVENTIVE_MAINTENANCE'
+                WHERE sh.asset_id = a.id AND sh.service_type IN ('PM', 'PREVENTIVE_MAINTENANCE')
             ) AS last_pm_at
         FROM assets a
         JOIN customers c ON c.id = a.customer_id
@@ -1345,8 +1345,8 @@ pub async fn record_asset_pm(
     let now = Utc::now().to_rfc3339();
     sqlx::query(
         r#"
-        INSERT INTO service_history (id, asset_id, ticket_id, service_type, sku_replaced, fault_summary, performed_at)
-        VALUES (?, ?, NULL, 'PREVENTIVE_MAINTENANCE', NULL, ?, ?)
+        INSERT INTO service_history (id, asset_id, ticket_id, service_type, fault_summary, parts_replaced_json, technician_id, completed_at)
+        VALUES (?, ?, NULL, 'PM', ?, '[]', NULL, ?)
         "#,
     )
     .bind(&id)
@@ -1478,5 +1478,23 @@ mod tests {
 
         let updated_ticket = get_ticket_by_id(&pool, &ticket.id).await.unwrap().unwrap();
         assert_eq!(updated_ticket.status, "CLOSED");
+    }
+
+    #[tokio::test]
+    async fn test_list_pm_watchlist_and_record_pm() {
+        let pool = init_pool("sqlite::memory:").await.unwrap();
+        seed_if_empty(&pool).await.unwrap();
+
+        let items = list_pm_watchlist(&pool).await.unwrap();
+        assert!(!items.is_empty());
+        let overdue = items.iter().find(|i| i.serial_no == "CH-4410").unwrap();
+        assert_eq!(overdue.pm_status, "OVERDUE");
+
+        record_asset_pm(&pool, &overdue.asset_id, "Quarterly PM completed")
+            .await
+            .unwrap();
+        let updated = list_pm_watchlist(&pool).await.unwrap();
+        let ch4410 = updated.iter().find(|i| i.serial_no == "CH-4410").unwrap();
+        assert_eq!(ch4410.pm_status, "COMPLIANT");
     }
 }
