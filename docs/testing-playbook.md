@@ -160,7 +160,7 @@ All specialist models run **inside SIE Serverless** using your single `SIE_API_K
 * [ ] **Customers & Assets:** Create/edit customers, attach custom equipment types (`Boiler`, `CNC_Lathe`), edit phone (`phone_history`), and check **PM Watchlist** (`OVERDUE` / `DUE_SOON` + **Log PM Done**).
 * [ ] **Techs & Parts & Vendors:** Filter technicians by **Zone** and view **Active Workload**, add custom technicians (`POST /technicians`), custom vendors (`POST /vendors`), and custom spare parts (`POST /parts`).
 * [ ] **AMC Contracts:** View clauses, open stored signed PDFs in a new tab (`GET /contracts/{id}/pdf`), create a **Digital AMC** with a required signed PDF upload (`POST /contracts`), and verify non-AMC PDF rejection.
-* [ ] **Live Agent Feed & AI Model & API:** Verify SIE model badges (`Qwen/Qwen3.5-4B`, `Qwen/Qwen3-Reranker-0.6B`, `Qwen/Qwen3Guard-Gen-4B`), confidence bars, Guard verdicts, hot-swap LLM settings (`PATCH /settings/ai`), and replay the **Guided Tour**.
+* [ ] **Live Agent Feed & Settings & AI:** Verify SIE model badges (`Qwen/Qwen3.5-4B`, `Qwen/Qwen3-Reranker-0.6B`, `Qwen/Qwen3Guard-Gen-4B`), confidence bars, Guard verdicts, hot-swap LLM settings (`PATCH /settings/ai`), check **WhatsApp & Security** (`GET /settings/status` + `POST /auth/change-password`), and replay the **Guided Tour**.
 
 ---
 
