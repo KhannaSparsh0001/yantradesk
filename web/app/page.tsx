@@ -969,8 +969,12 @@ export default function YantraDeskConsole() {
                 disputes={disputes}
                 customers={customers}
                 auditFeed={auditFeed}
+                technicians={technicians}
+                contracts={contracts}
+                pmWatchlist={pmWatchlist}
                 onNavigate={(nextTab) => setTab(nextTab)}
                 onInspectTicket={openTicket}
+                onInspectCustomer={openCustomer}
               />
             </div>
           )}
