@@ -35,6 +35,7 @@ import {
 } from "@/lib/api";
 
 type TimePeriod = "all" | "today" | "week" | "month";
+type DashboardSubTab = "overview" | "analytics" | "accounts";
 type TicketFilter = "urgent" | "awaiting" | "p1" | "disputed" | "all";
 type AuditOutcomeFilter = "all" | "autonomous" | "human" | "guard_blocked";
 
@@ -62,6 +63,7 @@ export function DashboardPanel({
   onInspectCustomer?: (id: string) => void;
 }) {
   const [period, setPeriod] = useState<TimePeriod>("all");
+  const [subTab, setSubTab] = useState<DashboardSubTab>("overview");
   const [ticketFilter, setTicketFilter] = useState<TicketFilter>("urgent");
   const [ticketSearch, setTicketSearch] = useState("");
   const [auditOutcome, setAuditOutcome] = useState<AuditOutcomeFilter>("all");
@@ -462,7 +464,45 @@ export function DashboardPanel({
         />
       </div>
 
+      {/* Segmented Dashboard Sub-Tabs */}
+      <div className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
+        <button
+          type="button"
+          onClick={() => setSubTab("overview")}
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+            subTab === "overview"
+              ? "bg-slate-100 text-slate-900 font-semibold shadow-xs dark:bg-slate-800 dark:text-white"
+              : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+          }`}
+        >
+          Queue &amp; AI Decisions ({filteredTickets.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab("analytics")}
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+            subTab === "analytics"
+              ? "bg-slate-100 text-slate-900 font-semibold shadow-xs dark:bg-slate-800 dark:text-white"
+              : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+          }`}
+        >
+          SLA Risk &amp; Analytics ({slaRisks.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab("accounts")}
+          className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+            subTab === "accounts"
+              ? "bg-slate-100 text-slate-900 font-semibold shadow-xs dark:bg-slate-800 dark:text-white"
+              : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+          }`}
+        >
+          B2B Accounts ({customers.length})
+        </button>
+      </div>
+
       {/* §3 Actionable Ticket Management + §4 AI Agent Decision Intelligence */}
+      {subTab === "overview" && (
       <div className="grid lg:grid-cols-2 gap-6 items-start">
         <Card>
           <CardHeader className="space-y-3">
@@ -728,8 +768,10 @@ export function DashboardPanel({
           </CardContent>
         </Card>
       </div>
+      )}
 
       {/* §8 Rule-Based SLA Risk Monitor + §5 Operational Analytics */}
+      {subTab === "analytics" && (
       <div className="grid lg:grid-cols-2 gap-6 items-start">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-2">
@@ -941,8 +983,10 @@ export function DashboardPanel({
           </CardContent>
         </Card>
       </div>
+      )}
 
       {/* §9 Registered B2B Accounts */}
+      {subTab === "accounts" && (
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
           <CardTitle className="flex items-center gap-2">
@@ -1025,6 +1069,7 @@ export function DashboardPanel({
           )}
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }
