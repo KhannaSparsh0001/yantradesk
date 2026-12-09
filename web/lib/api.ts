@@ -265,6 +265,17 @@ export const api = {
     }),
   listQcDisputes: (token: string) =>
     apiFetch<QcReconciliation[]>("/qc/disputes", token),
+  fetchQcPhotoUrl: async (token: string, ticketId: string): Promise<string> => {
+    const res = await fetch(`${API_BASE}/qc/${ticketId}/photo`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) {
+      const msg = await res.text();
+      throw new Error(msg || `HTTP ${res.status}`);
+    }
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  },
   resolveQcDispute: (
     token: string,
     ticketId: string,
@@ -307,7 +318,13 @@ export const api = {
   updateTechnician: (
     token: string,
     id: string,
-    data: { name?: string; phone?: string; preferred_language?: string; zone?: string }
+    data: {
+      name?: string;
+      phone?: string;
+      preferred_language?: string;
+      zone?: string;
+      skills?: string[];
+    }
   ) =>
     apiFetch<Technician>(`/technicians/${id}`, token, {
       method: "PATCH",

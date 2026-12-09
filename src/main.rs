@@ -140,6 +140,7 @@ async fn main() {
         .route("/tickets/{id}/approve", post(api::tickets::approve_ticket))
         .route("/orchestrator/inbound", post(api::tickets::trigger_inbound))
         .route("/qc/disputes", get(api::audit::list_qc_disputes))
+        .route("/qc/{ticket_id}/photo", get(api::audit::get_qc_photo))
         .route("/qc/{ticket_id}/resolve", post(api::audit::resolve_qc_dispute))
         .route("/audit/feed", get(api::audit::get_audit_feed))
         .route("/audit/{ticket_id}", get(api::audit::get_ticket_audit))

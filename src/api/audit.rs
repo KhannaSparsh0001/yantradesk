@@ -1,6 +1,7 @@
 use axum::{
     extract::{Path, State},
-    http::StatusCode,
+    http::{header, StatusCode},
+    response::Response,
     Json,
 };
 use serde::{Deserialize, Serialize};
@@ -169,6 +170,44 @@ pub async fn resolve_qc_dispute(
         "ticket_status": "CLOSED",
         "qc": after,
     })))
+}
+
+pub async fn get_qc_photo(
+    _sup: AuthSupervisor,
+    State(state): State<AppState>,
+    Path(ticket_id): Path<String>,
+) -> Result<Response, AppError> {
+    let qc = repo::get_qc_by_ticket(&state.db, &ticket_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("QC record for ticket {ticket_id} not found")))?;
+
+    let photo_path = qc
+        .old_part_photo_path
+        .as_deref()
+        .filter(|p| !p.trim().is_empty())
+        .ok_or_else(|| AppError::NotFound("No old-part photo proof stored for this ticket".into()))?;
+
+    let bytes = tokio::fs::read(photo_path)
+        .await
+        .map_err(|_| AppError::NotFound("Stored old-part photo file not found on disk".into()))?;
+
+    let lower = photo_path.to_ascii_lowercase();
+    let content_type = if lower.ends_with(".png") {
+        "image/png"
+    } else if lower.ends_with(".webp") {
+        "image/webp"
+    } else if lower.ends_with(".gif") {
+        "image/gif"
+    } else {
+        "image/jpeg"
+    };
+
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, content_type)
+        .header(header::CONTENT_DISPOSITION, "inline")
+        .body(axum::body::Body::from(bytes))
+        .map_err(|e| AppError::Internal(format!("Response build error: {e}")))
 }
 
 pub async fn get_ticket_audit(

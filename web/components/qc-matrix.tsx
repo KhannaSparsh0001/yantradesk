@@ -1,7 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
-import { AlertTriangle, Camera, CheckCircle2, ShieldCheck } from "lucide-react";
+import {
+  AlertTriangle,
+  Camera,
+  CheckCircle2,
+  ExternalLink,
+  Eye,
+  ShieldCheck,
+} from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,6 +38,8 @@ export function QcMatrix({
   disputes,
   tickets,
   onResolve,
+  onInspectTicket,
+  onPreviewPhoto,
 }: {
   disputes: QcReconciliation[];
   tickets: ServiceTicket[];
@@ -39,6 +48,8 @@ export function QcMatrix({
     resolution: "PASSED" | "WAIVED",
     reason: string
   ) => Promise<void>;
+  onInspectTicket?: (ticketId: string) => void;
+  onPreviewPhoto?: (ticketId: string) => void;
 }) {
   const [activePrompt, setActivePrompt] = useState<{
     ticketId: string;
@@ -90,19 +101,51 @@ export function QcMatrix({
           <Card key={d.id} className="border-rose-500/35">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
               <div className="space-y-0.5">
-                <CardTitle className="flex items-center gap-2 font-mono text-amber-700 dark:text-amber-300">
+                <CardTitle className="flex flex-wrap items-center gap-2 font-mono text-amber-700 dark:text-amber-300">
                   <AlertTriangle className="w-4 h-4 text-rose-500 dark:text-rose-400" />
-                  Ticket {d.ticket_id} · Invoice {d.vendor_invoice_no || "Pending"}
+                  {onInspectTicket ? (
+                    <button
+                      type="button"
+                      onClick={() => onInspectTicket(d.ticket_id)}
+                      className="inline-flex items-center gap-1.5 hover:underline decoration-amber-500/70 underline-offset-4 cursor-pointer"
+                      title={`Inspect ticket ${d.ticket_id}`}
+                    >
+                      <span>Ticket {d.ticket_id}</span>
+                      <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+                    </button>
+                  ) : (
+                    <span>Ticket {d.ticket_id}</span>
+                  )}
+                  <span className="opacity-60">·</span>
+                  <span>Invoice {d.vendor_invoice_no || "Pending"}</span>
                 </CardTitle>
                 <p className="text-xs text-rose-700 dark:text-rose-200/90">
                   {d.payment_hold_reason}
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <Badge variant={d.old_part_photo_path ? "emerald" : "rose"}>
-                  <Camera className="w-3 h-3" />
-                  {d.old_part_photo_path ? "Photo Proof Verified" : "No Photo Proof"}
-                </Badge>
+                {d.old_part_photo_path && onPreviewPhoto ? (
+                  <button
+                    type="button"
+                    onClick={() => onPreviewPhoto(d.ticket_id)}
+                    className="cursor-pointer rounded-full focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                    title="Click to preview old-part photo proof"
+                  >
+                    <Badge
+                      variant="emerald"
+                      className="hover:bg-emerald-500/20 transition"
+                    >
+                      <Camera className="w-3 h-3" />
+                      Photo Proof Verified
+                      <Eye className="w-3 h-3 ml-0.5 opacity-80" />
+                    </Badge>
+                  </button>
+                ) : (
+                  <Badge variant={d.old_part_photo_path ? "emerald" : "rose"}>
+                    <Camera className="w-3 h-3" />
+                    {d.old_part_photo_path ? "Photo Proof Verified" : "No Photo Proof"}
+                  </Badge>
+                )}
                 <Badge variant="rose">
                   {d.qc_status} · Blocked ₹{d.discrepancy_amount.toLocaleString()}
                 </Badge>
