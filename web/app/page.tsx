@@ -98,6 +98,11 @@ export default function YantraDeskConsole() {
   const [pmWatchlist, setPmWatchlist] = useState<PmWatchlistItem[]>([]);
   const [settingsSubTab, setSettingsSubTab] = useState<"ai" | "security">("ai");
   const [settingsStatus, setSettingsStatus] = useState<SettingsStatus | null>(null);
+  const [waPolicyForm, setWaPolicyForm] = useState<{
+    mode: "open_except_failsafe" | "whitelist_locked";
+    numbersText: string;
+    dirty: boolean;
+  }>({ mode: "open_except_failsafe", numbersText: "", dirty: false });
   const [pwdForm, setPwdForm] = useState({ current: "", next: "", confirm: "" });
   const [aiSettings, setAiSettings] = useState<AiSettings | null>(null);
   const [aiForm, setAiForm] = useState({
@@ -219,7 +224,21 @@ export default function YantraDeskConsole() {
       setVendors(vend);
       setParts(p);
       setPmWatchlist(pm);
-      if (cfg) setSettingsStatus(cfg);
+      if (cfg) {
+        setSettingsStatus(cfg);
+        setWaPolicyForm((prev) =>
+          prev.dirty
+            ? prev
+            : {
+                mode:
+                  cfg.whatsapp_whitelist_mode === "whitelist_locked"
+                    ? "whitelist_locked"
+                    : "open_except_failsafe",
+                numbersText: (cfg.whatsapp_allowed_numbers || []).join(", "),
+                dirty: false,
+              }
+        );
+      }
       if (ai) {
         setAiSettings(ai);
         setAiForm((prev) => ({
@@ -290,6 +309,37 @@ export default function YantraDeskConsole() {
       setPwdForm({ current: "", next: "", confirm: "" });
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Password update failed");
+    }
+  }
+
+  async function handleSaveWhatsappPolicy(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    try {
+      const allowed_numbers = waPolicyForm.numbersText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const updated = await api.updateWhatsappPolicy(token, {
+        mode: waPolicyForm.mode,
+        allowed_numbers,
+      });
+      setSettingsStatus(updated);
+      setWaPolicyForm({
+        mode:
+          updated.whatsapp_whitelist_mode === "whitelist_locked"
+            ? "whitelist_locked"
+            : "open_except_failsafe",
+        numbersText: (updated.whatsapp_allowed_numbers || []).join(", "),
+        dirty: false,
+      });
+      toast.success(
+        updated.whatsapp_whitelist_mode === "open_except_failsafe"
+          ? "Safe-mode disabled: Prod/Open active (blocks +9100000... demo numbers)"
+          : `Strict whitelist active (${updated.whatsapp_allowed_count} numbers)`
+      );
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to update WhatsApp policy");
     }
   }
 
@@ -2004,31 +2054,95 @@ export default function YantraDeskConsole() {
                         </Badge>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800">
-                          <div className="text-slate-500 dark:text-slate-400">Outbound Guardrail</div>
-                          <div className="font-semibold text-slate-900 dark:text-white mt-1">
+                      <form onSubmit={handleSaveWhatsappPolicy} className="space-y-3 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <div className="font-semibold text-slate-900 dark:text-white">
+                              Outbound Safe-Mode Policy (No .env Needed)
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              Always blocks <code>{settingsStatus?.fail_safe_prefix || "+9100000..."}</code> demo numbers.
+                            </div>
+                          </div>
+                          <Badge
+                            variant={
+                              settingsStatus?.whatsapp_whitelist_mode === "whitelist_locked"
+                                ? "amber"
+                                : "emerald"
+                            }
+                          >
                             {settingsStatus?.whatsapp_whitelist_mode === "whitelist_locked"
-                              ? `Whitelist Locked (${settingsStatus.whatsapp_allowed_count})`
-                              : settingsStatus?.whatsapp_whitelist_mode === "wildcard"
-                                ? "Wildcard (*)"
-                                : "Prod + Fail-Safe"}
-                          </div>
-                          <div className="text-[11px] text-slate-400 mt-0.5">
-                            Blocks {settingsStatus?.fail_safe_prefix || "+9100000..."}
-                          </div>
+                              ? `WHITELIST (${settingsStatus.whatsapp_allowed_count})`
+                              : "PROD / OPEN"}
+                          </Badge>
                         </div>
-                        <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800">
-                          <div className="text-slate-500 dark:text-slate-400">Active AI Keys</div>
-                          <div className="font-semibold text-slate-900 dark:text-white mt-1">
-                            SIE: {settingsStatus?.sie_configured ? "Configured" : "Missing"} · LLM:{" "}
-                            {settingsStatus?.llm_configured ? "Configured" : "Missing"}
-                          </div>
-                          <div className="text-[11px] text-slate-400 mt-0.5 truncate">
-                            Model: {settingsStatus?.llm_model || "—"}
-                          </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setWaPolicyForm((prev) => ({
+                                ...prev,
+                                mode: "open_except_failsafe",
+                                dirty: true,
+                              }))
+                            }
+                            className={`rounded-lg border px-3 py-2 text-left transition cursor-pointer ${
+                              waPolicyForm.mode === "open_except_failsafe"
+                                ? "border-emerald-500 bg-emerald-50 text-emerald-900 dark:border-emerald-400 dark:bg-emerald-500/15 dark:text-emerald-200"
+                                : "border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                            }`}
+                          >
+                            <div className="font-semibold">Prod / Fail-Safe Open</div>
+                            <div className="text-[10px] opacity-80">
+                              Replies to any real/inbound user; blocks +9100000...
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setWaPolicyForm((prev) => ({
+                                ...prev,
+                                mode: "whitelist_locked",
+                                dirty: true,
+                              }))
+                            }
+                            className={`rounded-lg border px-3 py-2 text-left transition cursor-pointer ${
+                              waPolicyForm.mode === "whitelist_locked"
+                                ? "border-amber-500 bg-amber-50 text-amber-900 dark:border-amber-400 dark:bg-amber-500/15 dark:text-amber-200"
+                                : "border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                            }`}
+                          >
+                            <div className="font-semibold">Strict Whitelist Only</div>
+                            <div className="text-[10px] opacity-80">
+                              Replies only to listed numbers below
+                            </div>
+                          </button>
                         </div>
-                      </div>
+
+                        {waPolicyForm.mode === "whitelist_locked" && (
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              Allowed Numbers / LIDs (comma-separated)
+                            </label>
+                            <Input
+                              placeholder="+917009518347, +91..."
+                              value={waPolicyForm.numbersText}
+                              onChange={(e) =>
+                                setWaPolicyForm((prev) => ({
+                                  ...prev,
+                                  numbersText: e.target.value,
+                                  dirty: true,
+                                }))
+                              }
+                            />
+                          </div>
+                        )}
+
+                        <Button type="submit" size="sm" className="w-full">
+                          Apply Outbound Policy Live
+                        </Button>
+                      </form>
                     </CardContent>
                   </Card>
 

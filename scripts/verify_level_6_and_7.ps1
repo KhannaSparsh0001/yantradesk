@@ -71,8 +71,12 @@ $embed = Invoke-RestMethod -Method Post -Uri "$SieBase/v1/encode/BAAI%2Fbge-m3" 
 $dims = $embed.items[0].dense.dims
 Write-Host "Embedding dims returned: $dims"
 
-Write-Host "`n=== Level 7c: Digital AMC Non-AMC PDF Rejection Gate ===" -ForegroundColor Cyan
-$randomPdfB64 = New-SimplePdfBase64 "Certificate of Participation - Hackathon 2026" "Awarded to Sparsh Khanna for attending."
+Write-Host "`n=== Level 9a (via Level 7): Digital AMC Non-AMC PDF Rejection Gate ===" -ForegroundColor Cyan
+$randomPdfB64 = if (Test-Path "samples\non_amc_invoice.pdf") {
+    [Convert]::ToBase64String([System.IO.File]::ReadAllBytes("samples\non_amc_invoice.pdf"))
+} else {
+    New-SimplePdfBase64 "Certificate of Participation - Hackathon 2026" "Awarded to Sparsh Khanna for attending."
+}
 $badAmcBody = @{
     contract_no        = "AMC-BAD-CERT-01"
     customer_id        = "cust-001"
@@ -92,9 +96,13 @@ try {
     Write-Host "Correctly rejected non-AMC PDF with HTTP $code" -ForegroundColor Green
 }
 
-Write-Host "`n=== Level 7d: Digital AMC Valid PDF Upload + SIE docling ===" -ForegroundColor Cyan
+Write-Host "`n=== Level 9b & 7d: Digital AMC Valid PDF Upload + SIE docling + PDF Viewer ===" -ForegroundColor Cyan
 $amcSuffix = (Get-Random -Minimum 100 -Maximum 999)
-$goodPdfB64 = New-SimplePdfBase64 "Annual Maintenance Contract (AMC) SLA: 4 Hours, PM Interval: 90 Days" "Covered: Overload relay and compressor motor. Excluded: Refrigerant gas and physical damage."
+$goodPdfB64 = if (Test-Path "samples\valid_amc_contract.pdf") {
+    [Convert]::ToBase64String([System.IO.File]::ReadAllBytes("samples\valid_amc_contract.pdf"))
+} else {
+    New-SimplePdfBase64 "Annual Maintenance Contract (AMC) SLA: 4 Hours, PM Interval: 90 Days" "Covered: Overload relay and compressor motor. Excluded: Refrigerant gas and physical damage."
+}
 $goodAmcBody = @{
     contract_no        = "AMC-2026-AUTO-$amcSuffix"
     customer_id        = "cust-001"
@@ -107,6 +115,13 @@ $goodAmcBody = @{
 } | ConvertTo-Json -Depth 4
 $amcRes = Invoke-RestMethod -Method Post -Uri "$Base/contracts" -Headers $h -ContentType "application/json" -Body $goodAmcBody
 Write-Host "Created Digital AMC $($amcRes.contract.contract_no): clauses=$($amcRes.clauses_indexed), docling=$($amcRes.used_sie_docling), embeddings=$($amcRes.used_sie_embeddings)"
+
+$pdfOut = Join-Path $env:TEMP "yantradesk_check_$amcSuffix.pdf"
+Invoke-WebRequest -Uri "$Base/contracts/$($amcRes.contract.id)/pdf" -Headers $h -OutFile $pdfOut
+$pdfHead = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($pdfOut)[0..4])
+if ($pdfHead -ne "%PDF-") { throw "GET /contracts/$($amcRes.contract.id)/pdf did not return %PDF- bytes" }
+Remove-Item $pdfOut -ErrorAction SilentlyContinue
+Write-Host "Verified GET /contracts/$($amcRes.contract.id)/pdf serves valid %PDF- bytes" -ForegroundColor Green
 
 Write-Host "`n=== Level 6: Clean QC Closure + Stock Decrement + Service History ===" -ForegroundColor Cyan
 $partsBefore = Invoke-RestMethod -Uri "$Base/parts" -Headers $h

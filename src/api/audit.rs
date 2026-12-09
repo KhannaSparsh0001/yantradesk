@@ -632,11 +632,19 @@ pub struct SettingsStatusResponse {
     pub bridge_user_id: Option<String>,
     pub bridge_user_name: Option<String>,
     pub whatsapp_allowed_count: usize,
+    pub whatsapp_allowed_numbers: Vec<String>,
     pub whatsapp_whitelist_mode: String,
     pub sie_configured: bool,
     pub llm_configured: bool,
     pub llm_model: String,
     pub fail_safe_prefix: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateWhatsappPolicyRequest {
+    pub mode: String, // "open_except_failsafe" | "whitelist_locked"
+    #[serde(default)]
+    pub allowed_numbers: Vec<String>,
 }
 
 pub async fn get_settings_status(
@@ -675,7 +683,7 @@ pub async fn get_settings_status(
         }
     }
 
-    let allowed = &state.config.whatsapp_allowed_numbers;
+    let allowed = state.whatsapp_allowed.read().await.clone();
     let mode = if allowed.is_empty() {
         "open_except_failsafe".to_string()
     } else if allowed.iter().any(|n| n == "*") {
@@ -694,10 +702,67 @@ pub async fn get_settings_status(
         bridge_user_id,
         bridge_user_name,
         whatsapp_allowed_count: allowed.len(),
+        whatsapp_allowed_numbers: allowed,
         whatsapp_whitelist_mode: mode,
         sie_configured: state.sie.has_api_key().await,
         llm_configured: !llm_cfg.api_key.trim().is_empty(),
         llm_model: llm_cfg.model,
         fail_safe_prefix: "+9100000...".to_string(),
     }))
+}
+
+pub async fn update_whatsapp_policy(
+    sup: AuthSupervisor,
+    State(state): State<AppState>,
+    Json(req): Json<UpdateWhatsappPolicyRequest>,
+) -> Result<Json<SettingsStatusResponse>, AppError> {
+    let mode = req.mode.trim();
+    if !matches!(mode, "open_except_failsafe" | "whitelist_locked") {
+        return Err(AppError::BadRequest(
+            "mode must be open_except_failsafe or whitelist_locked".into(),
+        ));
+    }
+
+    let next_list: Vec<String> = if mode == "open_except_failsafe" {
+        Vec::new()
+    } else {
+        let cleaned: Vec<String> = req
+            .allowed_numbers
+            .into_iter()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        if cleaned.is_empty() {
+            return Err(AppError::BadRequest(
+                "Provide at least one allowed phone number for whitelist_locked mode".into(),
+            ));
+        }
+        cleaned
+    };
+
+    let csv = next_list.join(",");
+    repo::upsert_system_setting(&state.db, "whatsapp_allowed_numbers", &csv).await?;
+    *state.whatsapp_allowed.write().await = next_list.clone();
+
+    let _ = repo::append_audit_log(
+        &state.db,
+        AuditEntry {
+            ticket_id: None,
+            actor_id: Some(&sup.id),
+            stage: "WHATSAPP_POLICY",
+            sie_model_used: None,
+            confidence_score: None,
+            rule_evaluated: Some("OUTBOUND_POLICY_UPDATED"),
+            decision_summary: &format!(
+                "Supervisor set WhatsApp outbound policy to {} ({} allowed numbers)",
+                mode,
+                next_list.len()
+            ),
+            guard_passed: None,
+            raw_json_payload: &json!({ "mode": mode, "allowed_numbers": next_list }).to_string(),
+        },
+    )
+    .await;
+
+    get_settings_status(sup, State(state)).await
 }

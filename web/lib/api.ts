@@ -167,6 +167,7 @@ export interface SettingsStatus {
   bridge_user_id: string | null;
   bridge_user_name: string | null;
   whatsapp_allowed_count: number;
+  whatsapp_allowed_numbers: string[];
   whatsapp_whitelist_mode: string;
   sie_configured: boolean;
   llm_configured: boolean;
@@ -452,6 +453,14 @@ export const api = {
     }),
   getSettingsStatus: (token: string) =>
     apiFetch<SettingsStatus>("/settings/status", token),
+  updateWhatsappPolicy: (
+    token: string,
+    data: { mode: "open_except_failsafe" | "whitelist_locked"; allowed_numbers: string[] }
+  ) =>
+    apiFetch<SettingsStatus>("/settings/whatsapp-policy", token, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
   changePassword: (
     token: string,
     current_password: string,

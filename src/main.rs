@@ -17,7 +17,7 @@ use axum::{
         header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE},
         Method,
     },
-    routing::{get, post},
+    routing::{get, patch, post},
     Json, Router,
 };
 use serde_json::{json, Value};
@@ -36,6 +36,7 @@ pub struct AppState {
     pub db: SqlitePool,
     pub sie: SieClient,
     pub llm: LlmClient,
+    pub whatsapp_allowed: Arc<tokio::sync::RwLock<Vec<String>>>,
 }
 
 #[tokio::main]
@@ -80,11 +81,27 @@ async fn main() {
         sie.set_api_key(&saved_sie_key).await;
     }
 
+    // Load runtime WhatsApp outbound whitelist override if configured in system_settings
+    let initial_allowed: Vec<String> =
+        match db::repo::get_system_setting(&db, "whatsapp_allowed_numbers")
+            .await
+            .ok()
+            .flatten()
+        {
+            Some(saved_csv) => saved_csv
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect(),
+            None => config.whatsapp_allowed_numbers.clone(),
+        };
+
     let state = AppState {
         config: Arc::new(config),
         db,
         sie,
         llm,
+        whatsapp_allowed: Arc::new(tokio::sync::RwLock::new(initial_allowed)),
     };
 
     let cors = CorsLayer::new()
@@ -97,6 +114,7 @@ async fn main() {
         .route("/auth/login", post(auth::login))
         .route("/auth/change-password", post(auth::change_password))
         .route("/settings/status", get(api::audit::get_settings_status))
+        .route("/settings/whatsapp-policy", patch(api::audit::update_whatsapp_policy))
         .route(
             "/customers",
             get(api::customers::list_customers).post(api::customers::create_customer),

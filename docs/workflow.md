@@ -52,4 +52,4 @@ flowchart TD
 ## 3. Fail-Safe Phone & Safe Delivery Architecture
 * Seeded demo records use guaranteed non-routable `+9100000...` numbers so automated tests (`scripts/verify_5_cases.ps1`, `scripts/verify_level_6_and_7.ps1`) never contact real external numbers.
 * Setting `WHATSAPP_ALLOWED_NUMBERS` in `.env` enforces a strict outbound whitelist so live Baileys/Meta deliveries can never reach unapproved numbers during testing.
-* To demo live on WhatsApp, the Supervisor edits a Customer/Technician/Vendor phone number in the Admin Console (old numbers are preserved in `phone_history`), and live replies flow immediately via Baileys.
+* To demo live on WhatsApp, the Supervisor edits a Customer/Technician/Vendor phone number in the Admin Console (or runs `docs/whatsapp-live-test.ps1` — old numbers are preserved in `phone_history`), and live replies flow immediately via Baileys.

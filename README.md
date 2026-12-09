@@ -153,7 +153,7 @@ YantraDesk uses a **hybrid specialist + reasoning architecture** where **SIE Ser
 | `cargo test` | Rust unit tests (Argon2/JWT auth, AMC rules, cost-split engine, 3-way QC math, SQLite migrations & seeding). |
 | `.\scripts\verify_admin_apis.ps1` | Health check, `401` auth guard, Supervisor login, Customer/Technician/Vendor CRUD + `phone_history`, `/parts`, and `/settings/ai`. |
 | `.\scripts\verify_5_cases.ps1` | 5-case E2E orchestrator suite: fuzzy SKU matching, ambiguity gate, PM-overdue HITL hold, 30-day repeat-fault forensics, and ₹5,300 3-way QC fraud hold. |
-| `.\scripts\verify_level_6_and_7.ps1` | Live SIE Reranker (`Qwen3-Reranker-0.6B`), `BAAI/bge-m3` embeddings (`1024` dims), non-AMC PDF `400` rejection, Digital AMC `docling` extraction, and clean `CLOSED` QC + stock decrement. |
+| `.\scripts\verify_level_6_and_7.ps1` | Live SIE Reranker (`Qwen3-Reranker-0.6B`), `BAAI/bge-m3` embeddings (`1024` dims), non-AMC PDF `400` rejection, Digital AMC `docling` extraction, `GET /contracts/{id}/pdf` verification (Level 9), and clean `CLOSED` QC + stock decrement (Level 6). |
 | `.\scripts\run_all_tests.ps1` | Master test runner executing all suites sequentially and printing a `PASS` / `FAIL` summary table. |
 
 ---
