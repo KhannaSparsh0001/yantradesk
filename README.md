@@ -146,6 +146,40 @@ YantraDesk uses a **hybrid specialist + reasoning architecture** where **SIE Ser
 
 ---
 
+## WhatsApp Fail-Safe & Safe-Mode Architecture (For Judges & Live Testing)
+
+YantraDesk is engineered so judges and evaluators can run the entire automated suite **or** test live two-way WhatsApp messaging without ever risking accidental messages to random real-world numbers.
+
+### 1. Three-Layer Outbound Guardrail (`src/whatsapp/sender.rs`)
+1. **Non-Routable Fail-Safe Seed Numbers (`+9100000...`):**
+   * All seeded demo profiles ship with non-routable placeholder numbers (`+910000011101`–`103` for Customers, `+910000022201`–`203` for Technicians, `+910000033301`–`302` for Vendors).
+   * `deliver_outbound()` **hard-blocks** any number starting with `+9100000` from leaving the server—even when live WhatsApp is connected. Simulated replies are still Guard-checked, persisted in `whatsapp_messages`, and visible in the **Ticket Inspect** drawer.
+2. **Runtime Safe-Mode Policy (No `.env` Editing Required):**
+   * Supervisors can switch outbound policy live from **Settings & AI → WhatsApp & Security** (`PATCH /settings/whatsapp-policy`, persisted in SQLite `system_settings`):
+     * **Prod / Fail-Safe Open** *(default when whitelist is empty)*: Replies to any real/inbound WhatsApp number (including new/unregistered numbers asking to register), while continuing to mute `+9100000...` demo placeholders.
+     * **Strict Whitelist Only**: Restricts live WhatsApp delivery strictly to the comma-separated phone numbers / `@lid`s configured in the UI (or `WHATSAPP_ALLOWED_NUMBERS` in `.env`).
+3. **Mandatory AI Safety Guard (`Qwen/Qwen3Guard-Gen-4B`):**
+   * Every outbound WhatsApp message must score `PASS` from `Qwen3Guard-Gen-4B` before `deliver_outbound()` is even called.
+
+### 2. Audit-Preserving Number Edits (`phone_history`)
+To test live WhatsApp on a seeded Customer, Technician, or Vendor without touching `.env` or losing historical records:
+* **Customers:** **Customers & Assets** → **Manage / Assets** → update **WhatsApp Phone** → **Save Profile**
+* **Technicians:** **Techs & Parts → Field Technicians** → **Edit** → update **WhatsApp Phone** (plus Name, Zone, Language, Skills) → **Save Technician Profile**
+* **Vendors:** **Techs & Parts → Spare-Parts Vendors** → **Edit** → update **WhatsApp Phone** → **Save Vendor Profile**
+
+Every edit automatically writes an immutable `old_phone → new_phone` record to `phone_history` with supervisor attribution and timestamp.
+
+### 3. 60-Second Live WhatsApp Judge Walkthrough
+1. Start Terminal 1 (`cargo run`), Terminal 2 (`cd web; npm run dev`), and Terminal 3 (`cd bridge; npm start` and scan QR via WhatsApp **Linked Devices**).
+2. Open **Settings & AI → WhatsApp & Security**, confirm Baileys Bridge is **CONNECTED**, and select **Prod / Fail-Safe Open** (or enter your test phone under **Strict Whitelist Only**) → **Apply Outbound Policy Live**.
+3. Assign your test WhatsApp number to a customer (e.g., `Sahyadri Cold Storage`) in **Customers & Assets**, or run:
+   ```powershell
+   .\docs\whatsapp-live-test.ps1 -TriggerTestMessage
+   ```
+4. Send a breakdown text, `.ogg` voice note, or serial-plate photo from WhatsApp—or message from an **unregistered** number to see the polite registration prompt without creating phantom tickets.
+
+---
+
 ## Automated Testing Suite
 
 | Script / Command | What It Verifies |

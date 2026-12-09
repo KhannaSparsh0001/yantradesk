@@ -91,6 +91,8 @@ async function startBridge() {
     browser: Browsers.ubuntu("Chrome"),
     syncFullHistory: false,
     connectTimeoutMs: 60_000,
+    maxMsgRetryCount: 1,
+    shouldIgnoreJid: (jid) => jid === "status@broadcast" || jid.endsWith("@g.us"),
     logger: pino({ level: "warn" }),
     printQRInTerminal: false,
   });
@@ -308,6 +310,26 @@ function startSendServer() {
     console.log(`Baileys outbound listener on http://127.0.0.1:${BRIDGE_PORT}/send`);
   });
 }
+
+process.on("unhandledRejection", (reason) => {
+  const msg = reason?.message || String(reason);
+  console.warn("Non-fatal Baileys async error (ignored):", msg);
+});
+
+process.on("uncaughtException", (err) => {
+  const msg = err?.message || String(err);
+  if (
+    msg.includes("bad-request") ||
+    msg.includes("SessionError") ||
+    msg.includes("MessageCounterError") ||
+    msg.includes("Timed Out")
+  ) {
+    console.warn("Non-fatal Baileys socket error (ignored):", msg);
+    return;
+  }
+  console.error("Fatal bridge error:", err);
+  process.exit(1);
+});
 
 startSendServer();
 startBridge();
