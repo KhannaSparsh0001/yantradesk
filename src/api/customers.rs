@@ -234,3 +234,57 @@ pub async fn create_asset(
 
     Ok((StatusCode::CREATED, Json(asset)))
 }
+
+#[derive(Debug, Deserialize)]
+pub struct LogPmRequest {
+    pub summary: Option<String>,
+}
+
+pub async fn list_pm_watchlist(
+    _sup: AuthSupervisor,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<repo::PmWatchlistItem>>, AppError> {
+    let items = repo::list_pm_watchlist(&state.db).await?;
+    Ok(Json(items))
+}
+
+pub async fn log_asset_pm(
+    sup: AuthSupervisor,
+    State(state): State<AppState>,
+    Path(asset_id): Path<String>,
+    Json(req): Json<LogPmRequest>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let asset = repo::get_asset_by_id(&state.db, &asset_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("Asset {asset_id} not found")))?;
+
+    let summary = req
+        .summary
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Scheduled Preventive Maintenance completed and logged by supervisor");
+
+    repo::record_asset_pm(&state.db, &asset_id, summary).await?;
+
+    let _ = repo::append_audit_log(
+        &state.db,
+        AuditEntry {
+            ticket_id: None,
+            actor_id: Some(&sup.id),
+            stage: "PM_COMPLIANCE",
+            sie_model_used: None,
+            confidence_score: None,
+            rule_evaluated: Some("PREVENTIVE_MAINTENANCE_LOGGED"),
+            decision_summary: &format!(
+                "Logged Preventive Maintenance for {} ({}): {}",
+                asset.serial_no, asset.id, summary
+            ),
+            guard_passed: None,
+            raw_json_payload: &json!({ "asset_id": asset.id, "serial_no": asset.serial_no, "summary": summary }).to_string(),
+        },
+    )
+    .await;
+
+    Ok(Json(json!({ "ok": true, "asset_id": asset.id })))
+}

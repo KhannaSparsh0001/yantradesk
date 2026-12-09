@@ -66,6 +66,30 @@ pub async fn find_supervisor_by_email(
     Ok(row)
 }
 
+pub async fn find_supervisor_by_id(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<Option<Supervisor>, AppError> {
+    let row = sqlx::query_as::<_, Supervisor>("SELECT * FROM supervisors WHERE id = ?")
+        .bind(id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(row)
+}
+
+pub async fn update_supervisor_password(
+    pool: &SqlitePool,
+    id: &str,
+    password_hash: &str,
+) -> Result<(), AppError> {
+    sqlx::query("UPDATE supervisors SET password_hash = ? WHERE id = ?")
+        .bind(password_hash)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 pub async fn find_customer_by_phone(
     pool: &SqlitePool,
     phone: &str,
@@ -1193,4 +1217,284 @@ pub async fn upsert_system_setting(
     .execute(pool)
     .await?;
     Ok(())
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PmWatchlistItem {
+    pub asset_id: String,
+    pub serial_no: String,
+    pub model_code: String,
+    pub equipment_type: String,
+    pub customer_id: String,
+    pub company_name: String,
+    pub contract_no: Option<String>,
+    pub pm_interval_days: i64,
+    pub last_pm_at: Option<String>,
+    pub days_since_pm: i64,
+    pub pm_overdue_days: i64,
+    pub days_until_due: i64,
+    pub pm_status: String,
+}
+
+#[derive(Debug, sqlx::FromRow)]
+struct PmWatchlistSqlRow {
+    asset_id: String,
+    serial_no: String,
+    model_code: String,
+    equipment_type: String,
+    install_date: String,
+    customer_id: String,
+    company_name: String,
+    contract_no: Option<String>,
+    pm_interval_days: Option<i64>,
+    last_pm_at: Option<String>,
+}
+
+pub async fn list_pm_watchlist(pool: &SqlitePool) -> Result<Vec<PmWatchlistItem>, AppError> {
+    let rows = sqlx::query_as::<_, PmWatchlistSqlRow>(
+        r#"
+        SELECT
+            a.id AS asset_id,
+            a.serial_no,
+            a.model_code,
+            a.equipment_type,
+            a.install_date,
+            a.customer_id,
+            c.company_name,
+            amc.contract_no,
+            amc.pm_interval_days,
+            (
+                SELECT MAX(sh.completed_at)
+                FROM service_history sh
+                WHERE sh.asset_id = a.id AND sh.service_type IN ('PM', 'PREVENTIVE_MAINTENANCE')
+            ) AS last_pm_at
+        FROM assets a
+        JOIN customers c ON c.id = a.customer_id
+        LEFT JOIN amc_contracts amc ON amc.id = a.amc_contract_id
+        ORDER BY a.serial_no ASC
+        "#,
+    )
+    .fetch_all(pool)
+    .await?;
+
+    let now = Utc::now();
+    let mut items: Vec<PmWatchlistItem> = rows
+        .into_iter()
+        .map(|r| {
+            let interval = r.pm_interval_days.unwrap_or(90);
+            let ref_date_str = r.last_pm_at.as_deref().unwrap_or(&r.install_date);
+            let days_since = chrono::DateTime::parse_from_rfc3339(ref_date_str)
+                .map(|dt| (now - dt.with_timezone(&Utc)).num_days().max(0))
+                .unwrap_or(0);
+            let overdue = (days_since - interval).max(0);
+            let until_due = (interval - days_since).max(0);
+            let status = if overdue > 0 {
+                "OVERDUE"
+            } else if until_due <= 15 {
+                "DUE_SOON"
+            } else {
+                "COMPLIANT"
+            };
+            PmWatchlistItem {
+                asset_id: r.asset_id,
+                serial_no: r.serial_no,
+                model_code: r.model_code,
+                equipment_type: r.equipment_type,
+                customer_id: r.customer_id,
+                company_name: r.company_name,
+                contract_no: r.contract_no,
+                pm_interval_days: interval,
+                last_pm_at: r.last_pm_at,
+                days_since_pm: days_since,
+                pm_overdue_days: overdue,
+                days_until_due: until_due,
+                pm_status: status.to_string(),
+            }
+        })
+        .collect();
+
+    items.sort_by(|a, b| {
+        let rank = |s: &str| match s {
+            "OVERDUE" => 0,
+            "DUE_SOON" => 1,
+            _ => 2,
+        };
+        rank(&a.pm_status)
+            .cmp(&rank(&b.pm_status))
+            .then_with(|| b.pm_overdue_days.cmp(&a.pm_overdue_days))
+            .then_with(|| a.days_until_due.cmp(&b.days_until_due))
+    });
+
+    Ok(items)
+}
+
+pub async fn get_asset_by_id(pool: &SqlitePool, id: &str) -> Result<Option<Asset>, AppError> {
+    let row = sqlx::query_as::<_, Asset>("SELECT * FROM assets WHERE id = ?")
+        .bind(id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(row)
+}
+
+pub async fn record_asset_pm(
+    pool: &SqlitePool,
+    asset_id: &str,
+    summary: &str,
+) -> Result<(), AppError> {
+    let id = format!("hist-{}", &Uuid::new_v4().to_string()[..8]);
+    let now = Utc::now().to_rfc3339();
+    sqlx::query(
+        r#"
+        INSERT INTO service_history (id, asset_id, ticket_id, service_type, fault_summary, parts_replaced_json, technician_id, completed_at)
+        VALUES (?, ?, NULL, 'PM', ?, '[]', NULL, ?)
+        "#,
+    )
+    .bind(&id)
+    .bind(asset_id)
+    .bind(summary)
+    .bind(&now)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Resolves a disputed QC reconciliation atomically inside a transaction,
+/// updating `qc_reconciliations` to `PASSED` or `WAIVED` and closing the ticket.
+pub async fn resolve_qc_dispute(
+    pool: &SqlitePool,
+    ticket_id: &str,
+    resolution_status: &str,
+    resolution_note: &str,
+    clear_discrepancy: bool,
+) -> Result<(QcReconciliation, QcReconciliation), AppError> {
+    if !matches!(resolution_status, "PASSED" | "WAIVED") {
+        return Err(AppError::BadRequest(
+            "resolution must be PASSED or WAIVED".into(),
+        ));
+    }
+
+    let before = get_qc_by_ticket(pool, ticket_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("No QC record found for ticket {ticket_id}")))?;
+
+    if matches!(before.qc_status.as_str(), "PASSED" | "WAIVED") {
+        return Err(AppError::BadRequest(format!(
+            "QC for ticket {ticket_id} is already resolved ({})",
+            before.qc_status
+        )));
+    }
+
+    let now = Utc::now().to_rfc3339();
+    let new_discrepancy = if clear_discrepancy {
+        0.0
+    } else {
+        before.discrepancy_amount
+    };
+
+    let mut tx = pool.begin().await?;
+
+    sqlx::query(
+        r#"
+        UPDATE qc_reconciliations
+        SET qc_status = ?, discrepancy_amount = ?, payment_hold_reason = ?, updated_at = ?
+        WHERE id = ?
+        "#,
+    )
+    .bind(resolution_status)
+    .bind(new_discrepancy)
+    .bind(resolution_note)
+    .bind(&now)
+    .bind(&before.id)
+    .execute(&mut *tx)
+    .await?;
+
+    sqlx::query("UPDATE service_tickets SET status = 'CLOSED', updated_at = ? WHERE id = ?")
+        .bind(&now)
+        .bind(ticket_id)
+        .execute(&mut *tx)
+        .await?;
+
+    tx.commit().await?;
+
+    let after = get_qc_by_ticket(pool, ticket_id)
+        .await?
+        .ok_or_else(|| AppError::Internal("Resolved QC record missing".into()))?;
+
+    Ok((before, after))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::{init_pool, seed::seed_if_empty};
+
+    #[tokio::test]
+    async fn test_resolve_qc_dispute_closes_ticket() {
+        let pool = init_pool("sqlite::memory:").await.unwrap();
+        seed_if_empty(&pool).await.unwrap();
+
+        let ticket = create_service_ticket(
+            &pool,
+            "cust-001",
+            Some("ast-001"),
+            "BILL_DISPUTED",
+            "P1_SLA_RISK",
+            Some("COVERED"),
+            Some("Relay failed"),
+            r#"[{"sku":"SKU-RLY-440","qty":1}]"#,
+            "{}",
+            Some("tech-001"),
+        )
+        .await
+        .unwrap();
+
+        upsert_qc_reconciliation(
+            &pool,
+            &ticket.id,
+            r#"[{"sku":"SKU-RLY-440","qty":1}]"#,
+            Some("./storage/media/proof.jpg"),
+            Some("INV-991"),
+            r#"[{"sku":"SKU-RLY-440","qty":2,"unit_rate":4200.0}]"#,
+            "QTY_MISMATCH",
+            5300.0,
+            Some("Vendor billed 2 vs 1"),
+        )
+        .await
+        .unwrap();
+
+        let (before, after) = resolve_qc_dispute(
+            &pool,
+            &ticket.id,
+            "PASSED",
+            "Credit note CN-2026-04 received",
+            true,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(before.qc_status, "QTY_MISMATCH");
+        assert_eq!(after.qc_status, "PASSED");
+        assert_eq!(after.discrepancy_amount, 0.0);
+
+        let updated_ticket = get_ticket_by_id(&pool, &ticket.id).await.unwrap().unwrap();
+        assert_eq!(updated_ticket.status, "CLOSED");
+    }
+
+    #[tokio::test]
+    async fn test_list_pm_watchlist_and_record_pm() {
+        let pool = init_pool("sqlite::memory:").await.unwrap();
+        seed_if_empty(&pool).await.unwrap();
+
+        let items = list_pm_watchlist(&pool).await.unwrap();
+        assert!(!items.is_empty());
+        let overdue = items.iter().find(|i| i.serial_no == "CH-4410").unwrap();
+        assert_eq!(overdue.pm_status, "OVERDUE");
+
+        record_asset_pm(&pool, &overdue.asset_id, "Quarterly PM completed")
+            .await
+            .unwrap();
+        let updated = list_pm_watchlist(&pool).await.unwrap();
+        let ch4410 = updated.iter().find(|i| i.serial_no == "CH-4410").unwrap();
+        assert_eq!(ch4410.pm_status, "COMPLIANT");
+    }
 }

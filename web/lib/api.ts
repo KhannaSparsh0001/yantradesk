@@ -159,6 +159,22 @@ export interface VendorProfile {
   sku_count: number;
 }
 
+export interface SettingsStatus {
+  bridge_configured: boolean;
+  bridge_reachable: boolean;
+  bridge_connected: boolean;
+  bridge_has_qr: boolean;
+  bridge_user_id: string | null;
+  bridge_user_name: string | null;
+  whatsapp_allowed_count: number;
+  whatsapp_allowed_numbers: string[];
+  whatsapp_whitelist_mode: string;
+  sie_configured: boolean;
+  llm_configured: boolean;
+  llm_model: string;
+  fail_safe_prefix: string;
+}
+
 export interface AiSettings {
   llm_base_url: string;
   llm_model: string;
@@ -166,6 +182,22 @@ export interface AiSettings {
   llm_api_key_masked: string | null;
   sie_api_key_configured: boolean;
   sie_api_key_masked: string | null;
+}
+
+export interface PmWatchlistItem {
+  asset_id: string;
+  serial_no: string;
+  model_code: string;
+  equipment_type: string;
+  customer_id: string;
+  company_name: string;
+  contract_no: string | null;
+  pm_interval_days: number;
+  last_pm_at: string | null;
+  days_since_pm: number;
+  pm_overdue_days: number;
+  days_until_due: number;
+  pm_status: "OVERDUE" | "DUE_SOON" | "COMPLIANT" | string;
 }
 
 export interface TicketDetail {
@@ -233,6 +265,27 @@ export const api = {
     }),
   listQcDisputes: (token: string) =>
     apiFetch<QcReconciliation[]>("/qc/disputes", token),
+  fetchQcPhotoUrl: async (token: string, ticketId: string): Promise<string> => {
+    const res = await fetch(`${API_BASE}/qc/${ticketId}/photo`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) {
+      const msg = await res.text();
+      throw new Error(msg || `HTTP ${res.status}`);
+    }
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  },
+  resolveQcDispute: (
+    token: string,
+    ticketId: string,
+    data: { resolution: "PASSED" | "WAIVED"; reason: string; clear_discrepancy?: boolean }
+  ) =>
+    apiFetch<{ ok: boolean; ticket_status: string; qc: QcReconciliation }>(
+      `/qc/${ticketId}/resolve`,
+      token,
+      { method: "POST", body: JSON.stringify(data) }
+    ),
   listAuditFeed: (token: string) => apiFetch<AuditLog[]>("/audit/feed", token),
   listCustomers: (token: string) => apiFetch<Customer[]>("/customers", token),
   getCustomer: (token: string, id: string) =>
@@ -265,7 +318,13 @@ export const api = {
   updateTechnician: (
     token: string,
     id: string,
-    data: { name?: string; phone?: string; preferred_language?: string; zone?: string }
+    data: {
+      name?: string;
+      phone?: string;
+      preferred_language?: string;
+      zone?: string;
+      skills?: string[];
+    }
   ) =>
     apiFetch<Technician>(`/technicians/${id}`, token, {
       method: "PATCH",
@@ -387,6 +446,13 @@ export const api = {
     ),
   listPurchaseOrders: (token: string) =>
     apiFetch<PurchaseOrder[]>("/purchase-orders", token),
+  listPmWatchlist: (token: string) =>
+    apiFetch<PmWatchlistItem[]>("/assets/pm-watchlist", token),
+  logAssetPm: (token: string, assetId: string, summary?: string) =>
+    apiFetch<{ ok: boolean; asset_id: string }>(`/assets/${assetId}/log-pm`, token, {
+      method: "POST",
+      body: JSON.stringify({ summary }),
+    }),
   getAiSettings: (token: string) =>
     apiFetch<AiSettings>("/settings/ai", token),
   updateAiSettings: (
@@ -401,5 +467,24 @@ export const api = {
     apiFetch<AiSettings>("/settings/ai", token, {
       method: "PATCH",
       body: JSON.stringify(data),
+    }),
+  getSettingsStatus: (token: string) =>
+    apiFetch<SettingsStatus>("/settings/status", token),
+  updateWhatsappPolicy: (
+    token: string,
+    data: { mode: "open_except_failsafe" | "whitelist_locked"; allowed_numbers: string[] }
+  ) =>
+    apiFetch<SettingsStatus>("/settings/whatsapp-policy", token, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  changePassword: (
+    token: string,
+    current_password: string,
+    new_password: string
+  ) =>
+    apiFetch<{ ok: boolean }>("/auth/change-password", token, {
+      method: "POST",
+      body: JSON.stringify({ current_password, new_password }),
     }),
 };

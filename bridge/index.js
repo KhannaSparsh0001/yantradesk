@@ -17,7 +17,54 @@ const BRIDGE_PORT = Number(process.env.BRIDGE_PORT || 3001);
 const BRIDGE_SECRET = process.env.WHATSAPP_BRIDGE_SECRET || "";
 
 let sock = null;
+let bridgeConnected = false;
+let latestQr = null;
 const phoneToJid = new Map();
+const lidToPhone = new Map();
+
+function syncContacts(contacts) {
+  for (const c of contacts || []) {
+    const id = c?.id || "";
+    const lid = c?.lid || "";
+    if (id.endsWith("@s.whatsapp.net") && lid.endsWith("@lid")) {
+      const phone = `+${id.split("@")[0].replace(/\D/g, "")}`;
+      if (phone.length > 5) {
+        lidToPhone.set(lid, phone);
+        phoneToJid.set(phone, lid);
+      }
+    }
+  }
+}
+
+async function resolvePhoneToLidAndJid(digits) {
+  const normalized = `+${digits}`;
+  const candidates = [];
+  const cached = phoneToJid.get(normalized);
+  if (cached) candidates.push(cached);
+
+  if (sock) {
+    try {
+      const results = await sock.onWhatsApp(digits);
+      const wa = Array.isArray(results) ? results[0] : null;
+      if (wa?.exists) {
+        if (wa.lid) {
+          lidToPhone.set(wa.lid, normalized);
+          phoneToJid.set(normalized, wa.lid);
+          if (!candidates.includes(wa.lid)) candidates.unshift(wa.lid);
+        }
+        if (wa.jid && !candidates.includes(wa.jid)) {
+          candidates.push(wa.jid);
+        }
+      }
+    } catch (e) {
+      console.warn("onWhatsApp lookup failed:", e?.message);
+    }
+  }
+
+  const fallback = `${digits}@s.whatsapp.net`;
+  if (!candidates.includes(fallback)) candidates.push(fallback);
+  return candidates;
+}
 
 async function getWaVersion() {
   try {
@@ -44,21 +91,30 @@ async function startBridge() {
     browser: Browsers.ubuntu("Chrome"),
     syncFullHistory: false,
     connectTimeoutMs: 60_000,
+    maxMsgRetryCount: 1,
+    shouldIgnoreJid: (jid) => jid === "status@broadcast" || jid.endsWith("@g.us"),
     logger: pino({ level: "warn" }),
     printQRInTerminal: false,
   });
 
   sock.ev.on("creds.update", saveCreds);
+  sock.ev.on("contacts.upsert", syncContacts);
+  sock.ev.on("contacts.update", syncContacts);
 
   sock.ev.on("connection.update", (update) => {
     const { connection, lastDisconnect, qr } = update;
     if (qr) {
+      latestQr = qr;
+      bridgeConnected = false;
       console.log("\nScan this QR code with WhatsApp (Linked Devices):");
       qrcode.generate(qr, { small: true });
     }
     if (connection === "open") {
+      bridgeConnected = true;
+      latestQr = null;
       console.log("Baileys WhatsApp bridge connected!");
     } else if (connection === "close") {
+      bridgeConnected = false;
       const statusCode = lastDisconnect?.error?.output?.statusCode;
       const errMsg = lastDisconnect?.error?.message || "unknown";
       if (statusCode === DisconnectReason.loggedOut) {
@@ -83,8 +139,15 @@ async function startBridge() {
         const jid = msg.key.remoteJid || "";
         if (!jid || jid.endsWith("@g.us") || jid === "status@broadcast") continue;
 
-        const resolvedJid = msg.key.remoteJidAlt || jid;
-        const senderPhone = `+${resolvedJid.split("@")[0].replace(/\D/g, "")}`;
+        let senderPhone = "";
+        if (msg.key.remoteJidAlt && msg.key.remoteJidAlt.endsWith("@s.whatsapp.net")) {
+          senderPhone = `+${msg.key.remoteJidAlt.split("@")[0].replace(/\D/g, "")}`;
+          if (jid.endsWith("@lid")) lidToPhone.set(jid, senderPhone);
+        } else if (jid.endsWith("@lid") && lidToPhone.has(jid)) {
+          senderPhone = lidToPhone.get(jid);
+        } else {
+          senderPhone = `+${jid.split("@")[0].replace(/\D/g, "")}`;
+        }
         phoneToJid.set(senderPhone, jid);
         const wamid = msg.key.id || `baileys-${Date.now()}`;
         const content = msg.message;
@@ -144,6 +207,45 @@ async function startBridge() {
 
 function startSendServer() {
   const server = http.createServer(async (req, res) => {
+    if (req.method === "GET" && req.url === "/status") {
+      if (BRIDGE_SECRET && req.headers["x-bridge-secret"] !== BRIDGE_SECRET) {
+        res.writeHead(401);
+        res.end("Unauthorized");
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          connected: bridgeConnected,
+          has_qr: Boolean(latestQr),
+          user_id: sock?.user?.id || null,
+          user_name: sock?.user?.name || null,
+        })
+      );
+      return;
+    }
+
+    if (req.method === "POST" && req.url === "/resolve") {
+      if (BRIDGE_SECRET && req.headers["x-bridge-secret"] !== BRIDGE_SECRET) {
+        res.writeHead(401);
+        res.end("Unauthorized");
+        return;
+      }
+      let raw = "";
+      for await (const chunk of req) raw += chunk;
+      try {
+        const { phone } = JSON.parse(raw);
+        const digits = String(phone || "").replace(/\D/g, "");
+        const candidates = digits ? await resolvePhoneToLidAndJid(digits) : [];
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true, candidates }));
+      } catch (err) {
+        res.writeHead(500);
+        res.end(String(err));
+      }
+      return;
+    }
+
     if (req.method !== "POST" || req.url !== "/send") {
       res.writeHead(404);
       res.end("Not found");
@@ -167,12 +269,36 @@ function startSendServer() {
         return;
       }
       const digits = String(to).replace(/\D/g, "");
-      const normalized = `+${digits}`;
-      const jid = phoneToJid.get(normalized) || `${digits}@s.whatsapp.net`;
-      await sock.sendMessage(jid, { text: String(text) });
-      console.log(`Sent WhatsApp reply to ${jid}`);
+      const ownDigits = (sock.user?.id || "").split(":")[0].split("@")[0].replace(/\D/g, "");
+      let candidates;
+      if (ownDigits && ownDigits === digits) {
+        const ownLid = sock.user?.lid ? `${sock.user.lid.split(":")[0]}@lid` : null;
+        candidates = ownLid ? [ownLid, `${ownDigits}@s.whatsapp.net`] : [`${ownDigits}@s.whatsapp.net`];
+      } else {
+        candidates = await resolvePhoneToLidAndJid(digits);
+      }
+
+      let lastErr = null;
+      let sentJid = null;
+      for (const jid of candidates) {
+        try {
+          await sock.sendMessage(jid, { text: String(text) });
+          sentJid = jid;
+          phoneToJid.set(`+${digits}`, jid);
+          console.log(`Sent WhatsApp reply to ${jid} (phone=+${digits})`);
+          break;
+        } catch (err) {
+          lastErr = err;
+          console.warn(`Send attempt to ${jid} failed:`, err?.message || err);
+        }
+      }
+
+      if (!sentJid) {
+        throw lastErr || new Error("All candidate JIDs failed");
+      }
+
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ ok: true, jid }));
+      res.end(JSON.stringify({ ok: true, jid: sentJid }));
     } catch (err) {
       console.error("Failed to send WhatsApp message:", err);
       res.writeHead(500);
@@ -184,6 +310,26 @@ function startSendServer() {
     console.log(`Baileys outbound listener on http://127.0.0.1:${BRIDGE_PORT}/send`);
   });
 }
+
+process.on("unhandledRejection", (reason) => {
+  const msg = reason?.message || String(reason);
+  console.warn("Non-fatal Baileys async error (ignored):", msg);
+});
+
+process.on("uncaughtException", (err) => {
+  const msg = err?.message || String(err);
+  if (
+    msg.includes("bad-request") ||
+    msg.includes("SessionError") ||
+    msg.includes("MessageCounterError") ||
+    msg.includes("Timed Out")
+  ) {
+    console.warn("Non-fatal Baileys socket error (ignored):", msg);
+    return;
+  }
+  console.error("Fatal bridge error:", err);
+  process.exit(1);
+});
 
 startSendServer();
 startBridge();

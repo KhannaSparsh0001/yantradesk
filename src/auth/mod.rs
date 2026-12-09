@@ -1,5 +1,5 @@
 use argon2::{
-    password_hash::{PasswordHash, PasswordVerifier},
+    password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
     Argon2,
 };
 use axum::{
@@ -136,6 +136,62 @@ pub async fn login(
             role: supervisor.role,
         },
     }))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ChangePasswordRequest {
+    pub current_password: String,
+    pub new_password: String,
+}
+
+pub async fn change_password(
+    sup: AuthSupervisor,
+    State(state): State<AppState>,
+    Json(payload): Json<ChangePasswordRequest>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    if payload.new_password.trim().len() < 6 {
+        return Err(AppError::BadRequest(
+            "New password must be at least 6 characters".into(),
+        ));
+    }
+
+    let supervisor = repo::find_supervisor_by_id(&state.db, &sup.id)
+        .await?
+        .ok_or_else(|| AppError::NotFound("Supervisor account not found".into()))?;
+
+    let parsed_hash = PasswordHash::new(&supervisor.password_hash)
+        .map_err(|_| AppError::Internal("Stored password hash invalid".into()))?;
+
+    Argon2::default()
+        .verify_password(payload.current_password.as_bytes(), &parsed_hash)
+        .map_err(|_| AppError::Unauthorized("Current password is incorrect".into()))?;
+
+    let salt = SaltString::encode_b64(uuid::Uuid::new_v4().as_bytes())
+        .map_err(|e| AppError::Internal(format!("Salt error: {e}")))?;
+    let new_hash = Argon2::default()
+        .hash_password(payload.new_password.as_bytes(), &salt)
+        .map_err(|e| AppError::Internal(format!("Password hash failed: {e}")))?
+        .to_string();
+
+    repo::update_supervisor_password(&state.db, &sup.id, &new_hash).await?;
+
+    let _ = repo::append_audit_log(
+        &state.db,
+        repo::AuditEntry {
+            ticket_id: None,
+            actor_id: Some(&sup.id),
+            stage: "AUTH_SECURITY",
+            sie_model_used: None,
+            confidence_score: None,
+            rule_evaluated: Some("SUPERVISOR_PASSWORD_UPDATED"),
+            decision_summary: "Supervisor updated account password",
+            guard_passed: None,
+            raw_json_payload: &json!({ "supervisor_id": sup.id }).to_string(),
+        },
+    )
+    .await;
+
+    Ok(Json(json!({ "ok": true })))
 }
 
 #[cfg(test)]

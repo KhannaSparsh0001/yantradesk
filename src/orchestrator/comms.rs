@@ -94,7 +94,14 @@ pub async fn dispatch_guarded_reply(
         ));
     }
 
-    crate::whatsapp::sender::deliver_outbound(&state.config, recipient_phone, &translated).await;
+    let allowed_numbers = state.whatsapp_allowed.read().await.clone();
+    crate::whatsapp::sender::deliver_outbound(
+        &state.config,
+        &allowed_numbers,
+        recipient_phone,
+        &translated,
+    )
+    .await;
 
     Ok(translated)
 }

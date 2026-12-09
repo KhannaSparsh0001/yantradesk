@@ -1,6 +1,7 @@
 use axum::{
     extract::{Path, State},
-    http::StatusCode,
+    http::{header, StatusCode},
+    response::Response,
     Json,
 };
 use serde::{Deserialize, Serialize};
@@ -103,6 +104,110 @@ pub async fn list_qc_disputes(
 ) -> Result<Json<Vec<QcReconciliation>>, AppError> {
     let rows = repo::list_qc_disputes(&state.db).await?;
     Ok(Json(rows))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ResolveQcRequest {
+    pub resolution: String,
+    pub reason: String,
+    pub clear_discrepancy: Option<bool>,
+}
+
+pub async fn resolve_qc_dispute(
+    sup: AuthSupervisor,
+    State(state): State<AppState>,
+    Path(ticket_id): Path<String>,
+    Json(req): Json<ResolveQcRequest>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let resolution = req.resolution.trim().to_uppercase();
+    if !matches!(resolution.as_str(), "PASSED" | "WAIVED") {
+        return Err(AppError::BadRequest(
+            "resolution must be PASSED or WAIVED".into(),
+        ));
+    }
+    let reason = req.reason.trim();
+    if reason.is_empty() {
+        return Err(AppError::BadRequest(
+            "reason is required to resolve a QC dispute".into(),
+        ));
+    }
+
+    let (before, after) = repo::resolve_qc_dispute(
+        &state.db,
+        &ticket_id,
+        &resolution,
+        reason,
+        req.clear_discrepancy.unwrap_or(true),
+    )
+    .await?;
+
+    let _ = repo::append_audit_log(
+        &state.db,
+        AuditEntry {
+            ticket_id: Some(&ticket_id),
+            actor_id: Some(&sup.id),
+            stage: "STAGE_5_QC_OVERRIDE",
+            sie_model_used: None,
+            confidence_score: None,
+            rule_evaluated: Some("SUPERVISOR_QC_RESOLVED"),
+            decision_summary: &format!(
+                "Supervisor resolved QC for {} as {} ({})",
+                ticket_id, resolution, reason
+            ),
+            guard_passed: None,
+            raw_json_payload: &json!({
+                "before": before,
+                "after": after,
+                "reason": reason,
+            })
+            .to_string(),
+        },
+    )
+    .await;
+
+    Ok(Json(json!({
+        "ok": true,
+        "ticket_status": "CLOSED",
+        "qc": after,
+    })))
+}
+
+pub async fn get_qc_photo(
+    _sup: AuthSupervisor,
+    State(state): State<AppState>,
+    Path(ticket_id): Path<String>,
+) -> Result<Response, AppError> {
+    let qc = repo::get_qc_by_ticket(&state.db, &ticket_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("QC record for ticket {ticket_id} not found")))?;
+
+    let photo_path = qc
+        .old_part_photo_path
+        .as_deref()
+        .filter(|p| !p.trim().is_empty())
+        .ok_or_else(|| AppError::NotFound("No old-part photo proof stored for this ticket".into()))?;
+
+    let bytes = tokio::fs::read(photo_path)
+        .await
+        .map_err(|_| AppError::NotFound("Stored old-part photo file not found on disk".into()))?;
+
+    let lower = photo_path.to_ascii_lowercase();
+    let content_type = if lower.ends_with(".png") {
+        "image/png"
+    } else if lower.ends_with(".webp") {
+        "image/webp"
+    } else if lower.ends_with(".gif") {
+        "image/gif"
+    } else {
+        "image/jpeg"
+    };
+
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, content_type)
+        .header(header::CONTENT_DISPOSITION, "inline")
+        .body(axum::body::Body::from(bytes))
+        .map_err(|e| AppError::Internal(format!("Response build error: {e}")))
 }
 
 pub async fn get_ticket_audit(
@@ -555,4 +660,148 @@ pub async fn update_ai_settings(
         sie_api_key_configured: !sie_key.trim().is_empty(),
         sie_api_key_masked: mask_secret(&sie_key),
     }))
+}
+
+#[derive(Debug, Serialize)]
+pub struct SettingsStatusResponse {
+    pub bridge_configured: bool,
+    pub bridge_reachable: bool,
+    pub bridge_connected: bool,
+    pub bridge_has_qr: bool,
+    pub bridge_user_id: Option<String>,
+    pub bridge_user_name: Option<String>,
+    pub whatsapp_allowed_count: usize,
+    pub whatsapp_allowed_numbers: Vec<String>,
+    pub whatsapp_whitelist_mode: String,
+    pub sie_configured: bool,
+    pub llm_configured: bool,
+    pub llm_model: String,
+    pub fail_safe_prefix: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateWhatsappPolicyRequest {
+    pub mode: String, // "open_except_failsafe" | "whitelist_locked"
+    #[serde(default)]
+    pub allowed_numbers: Vec<String>,
+}
+
+pub async fn get_settings_status(
+    _sup: AuthSupervisor,
+    State(state): State<AppState>,
+) -> Result<Json<SettingsStatusResponse>, AppError> {
+    let bridge_url = state.config.whatsapp_bridge_url.trim().trim_end_matches('/');
+    let bridge_configured = !bridge_url.is_empty();
+    let mut bridge_reachable = false;
+    let mut bridge_connected = false;
+    let mut bridge_has_qr = false;
+    let mut bridge_user_id = None;
+    let mut bridge_user_name = None;
+
+    if bridge_configured {
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(2))
+            .build()
+            .ok();
+        if let Some(c) = client {
+            let mut req = c.get(format!("{bridge_url}/status"));
+            if !state.config.whatsapp_bridge_secret.is_empty() {
+                req = req.header("X-Bridge-Secret", &state.config.whatsapp_bridge_secret);
+            }
+            if let Ok(resp) = req.send().await {
+                if resp.status().is_success() {
+                    bridge_reachable = true;
+                    if let Ok(v) = resp.json::<serde_json::Value>().await {
+                        bridge_connected = v.get("connected").and_then(|x| x.as_bool()).unwrap_or(false);
+                        bridge_has_qr = v.get("has_qr").and_then(|x| x.as_bool()).unwrap_or(false);
+                        bridge_user_id = v.get("user_id").and_then(|x| x.as_str()).map(str::to_string);
+                        bridge_user_name = v.get("user_name").and_then(|x| x.as_str()).map(str::to_string);
+                    }
+                }
+            }
+        }
+    }
+
+    let allowed = state.whatsapp_allowed.read().await.clone();
+    let mode = if allowed.is_empty() {
+        "open_except_failsafe".to_string()
+    } else if allowed.iter().any(|n| n == "*") {
+        "wildcard".to_string()
+    } else {
+        "whitelist_locked".to_string()
+    };
+
+    let llm_cfg = state.llm.current_config().await;
+
+    Ok(Json(SettingsStatusResponse {
+        bridge_configured,
+        bridge_reachable,
+        bridge_connected,
+        bridge_has_qr,
+        bridge_user_id,
+        bridge_user_name,
+        whatsapp_allowed_count: allowed.len(),
+        whatsapp_allowed_numbers: allowed,
+        whatsapp_whitelist_mode: mode,
+        sie_configured: state.sie.has_api_key().await,
+        llm_configured: !llm_cfg.api_key.trim().is_empty(),
+        llm_model: llm_cfg.model,
+        fail_safe_prefix: "+9100000...".to_string(),
+    }))
+}
+
+pub async fn update_whatsapp_policy(
+    sup: AuthSupervisor,
+    State(state): State<AppState>,
+    Json(req): Json<UpdateWhatsappPolicyRequest>,
+) -> Result<Json<SettingsStatusResponse>, AppError> {
+    let mode = req.mode.trim();
+    if !matches!(mode, "open_except_failsafe" | "whitelist_locked") {
+        return Err(AppError::BadRequest(
+            "mode must be open_except_failsafe or whitelist_locked".into(),
+        ));
+    }
+
+    let next_list: Vec<String> = if mode == "open_except_failsafe" {
+        Vec::new()
+    } else {
+        let cleaned: Vec<String> = req
+            .allowed_numbers
+            .into_iter()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        if cleaned.is_empty() {
+            return Err(AppError::BadRequest(
+                "Provide at least one allowed phone number for whitelist_locked mode".into(),
+            ));
+        }
+        cleaned
+    };
+
+    let csv = next_list.join(",");
+    repo::upsert_system_setting(&state.db, "whatsapp_allowed_numbers", &csv).await?;
+    *state.whatsapp_allowed.write().await = next_list.clone();
+
+    let _ = repo::append_audit_log(
+        &state.db,
+        AuditEntry {
+            ticket_id: None,
+            actor_id: Some(&sup.id),
+            stage: "WHATSAPP_POLICY",
+            sie_model_used: None,
+            confidence_score: None,
+            rule_evaluated: Some("OUTBOUND_POLICY_UPDATED"),
+            decision_summary: &format!(
+                "Supervisor set WhatsApp outbound policy to {} ({} allowed numbers)",
+                mode,
+                next_list.len()
+            ),
+            guard_passed: None,
+            raw_json_payload: &json!({ "mode": mode, "allowed_numbers": next_list }).to_string(),
+        },
+    )
+    .await;
+
+    get_settings_status(sup, State(state)).await
 }

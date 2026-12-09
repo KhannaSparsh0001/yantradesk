@@ -5,7 +5,12 @@ use crate::config::AppConfig;
 
 /// Delivers a Guard-approved outbound message via either the local Baileys QR Bridge
 /// (`WHATSAPP_BRIDGE_URL`) or Meta WhatsApp Cloud API (`WHATSAPP_ACCESS_TOKEN`).
-pub async fn deliver_outbound(config: &AppConfig, to_phone: &str, text: &str) {
+pub async fn deliver_outbound(
+    config: &AppConfig,
+    allowed_numbers: &[String],
+    to_phone: &str,
+    text: &str,
+) {
     // 1. Never deliver to fail-safe non-routable demo numbers (+9100000...)
     if to_phone.starts_with("+9100000") {
         tracing::info!(
@@ -15,17 +20,16 @@ pub async fn deliver_outbound(config: &AppConfig, to_phone: &str, text: &str) {
         return;
     }
 
-    // 2. If WHATSAPP_ALLOWED_NUMBERS is explicitly set, enforce whitelist;
-    //    when empty (prod mode), allow any real Supervisor-configured or inbound WhatsApp number.
-    if !config.whatsapp_allowed_numbers.is_empty() {
-        let allowed = config
-            .whatsapp_allowed_numbers
+    // 2. If outbound whitelist is non-empty, enforce it;
+    //    when empty (prod/fail-safe open mode), allow any real or inbound WhatsApp number.
+    if !allowed_numbers.is_empty() {
+        let allowed = allowed_numbers
             .iter()
             .any(|n| n == "*" || n == to_phone);
         if !allowed {
             tracing::info!(
                 to = to_phone,
-                "Safe-mode: skipped live WhatsApp send (not in WHATSAPP_ALLOWED_NUMBERS)"
+                "Safe-mode: skipped live WhatsApp send (not in outbound whitelist)"
             );
             return;
         }

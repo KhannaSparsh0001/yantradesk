@@ -1,0 +1,32 @@
+%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj
+4 0 obj << /Length 879 >>
+stream
+BT /F1 14 Tf 50 750 Td (ANNUAL MAINTENANCE CONTRACT (AMC) - COMMERCIAL HVAC & CHILLERS) Tj /F1 11 Tf
+0 -26 Td (Contract Reference: AMC-2026-SAMPLE-01 | Effective: 01-Jan-2026 to 01-Jan-2027) Tj
+0 -18 Td (Service Level Agreement \(SLA\): 4 Hours Response Time | Penalty: INR 5000/hr) Tj
+0 -18 Td (Preventive Maintenance \(PM\): Mandatory quarterly PM every 90 days.) Tj
+0 -18 Td (Warranty & Coverage Clauses:) Tj
+0 -18 Td (- COVERED: Electrical relays, overload protectors \(SKU-RLY-440\), compressor motor,) Tj
+0 -18 Td (  condenser fan motor, and control PCBs are covered under comprehensive AMC.) Tj
+0 -18 Td (- EXCLUDED: Refrigerant gas top-up \(R410A/R404A\), air filters, and physical impact) Tj
+0 -18 Td (  damage are excluded and billed directly to customer.) Tj
+0 -18 Td (- PM_CONDITION: Coverage is void if quarterly Preventive Maintenance \(90 days\) is skipped.) Tj
+ET
+endstream
+endobj
+5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000001171 00000 n 
+trailer << /Size 6 /Root 1 0 R >>
+startxref
+1241
+%%EOF

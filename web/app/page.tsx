@@ -49,8 +49,10 @@ import {
   Customer,
   PartCatalogItem,
   PhoneHistory,
+  PmWatchlistItem,
   QcReconciliation,
   ServiceTicket,
+  SettingsStatus,
   SupervisorInfo,
   Technician,
   TicketDetail,
@@ -68,7 +70,7 @@ const TAB_TITLES: Record<Tab, string> = {
   contracts: "AMC Contracts & Clauses",
   inventory: "Field Technicians & Spare Parts",
   audit: "Live Agent Activity & SIE Telemetry",
-  ai_settings: "AI Model & API Configuration",
+  ai_settings: "Settings & AI Configuration",
 };
 
 export default function YantraDeskConsole() {
@@ -79,6 +81,7 @@ export default function YantraDeskConsole() {
 
   const [tab, setTab] = useState<Tab>("dashboard");
   const [inventorySubTab, setInventorySubTab] = useState<"technicians" | "vendors" | "parts">("technicians");
+  const [techZoneFilter, setTechZoneFilter] = useState<string>("ALL");
   const [tourOpen, setTourOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
@@ -92,6 +95,15 @@ export default function YantraDeskConsole() {
   const [technicians, setTechnicians] = useState<Technician[]>([]);
   const [vendors, setVendors] = useState<VendorProfile[]>([]);
   const [parts, setParts] = useState<PartCatalogItem[]>([]);
+  const [pmWatchlist, setPmWatchlist] = useState<PmWatchlistItem[]>([]);
+  const [settingsSubTab, setSettingsSubTab] = useState<"ai" | "security">("ai");
+  const [settingsStatus, setSettingsStatus] = useState<SettingsStatus | null>(null);
+  const [waPolicyForm, setWaPolicyForm] = useState<{
+    mode: "open_except_failsafe" | "whitelist_locked";
+    numbersText: string;
+    dirty: boolean;
+  }>({ mode: "open_except_failsafe", numbersText: "", dirty: false });
+  const [pwdForm, setPwdForm] = useState({ current: "", next: "", confirm: "" });
   const [aiSettings, setAiSettings] = useState<AiSettings | null>(null);
   const [aiForm, setAiForm] = useState({
     llm_base_url: "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -113,6 +125,10 @@ export default function YantraDeskConsole() {
   const [selectedVendor, setSelectedVendor] = useState<{
     vendor: VendorProfile;
     phone_history: PhoneHistory[];
+  } | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<{
+    ticketId: string;
+    url: string;
   } | null>(null);
 
   const [newCust, setNewCust] = useState({
@@ -156,7 +172,13 @@ export default function YantraDeskConsole() {
   const [editCredit, setEditCredit] = useState("");
   const [editCustPhone, setEditCustPhone] = useState("");
   const [editCustLang, setEditCustLang] = useState("hi");
-  const [editTechForm, setEditTechForm] = useState({ phone: "", zone: "", preferred_language: "hi" });
+  const [editTechForm, setEditTechForm] = useState({
+    name: "",
+    phone: "",
+    zone: "",
+    preferred_language: "hi",
+    skills: "",
+  });
   const [editVendorForm, setEditVendorForm] = useState({ vendor_name: "", vendor_phone: "", vendor_language: "hi" });
 
   useEffect(() => {
@@ -190,7 +212,7 @@ export default function YantraDeskConsole() {
     if (!token) return;
     setLoading(true);
     try {
-      const [t, d, c, ct, a, tech, vend, p, ai] = await Promise.all([
+      const [t, d, c, ct, a, tech, vend, p, ai, pm, cfg] = await Promise.all([
         api.listTickets(token),
         api.listQcDisputes(token),
         api.listCustomers(token),
@@ -200,6 +222,8 @@ export default function YantraDeskConsole() {
         api.listVendors(token),
         api.listParts(token),
         api.getAiSettings(token).catch(() => null),
+        api.listPmWatchlist(token).catch(() => [] as PmWatchlistItem[]),
+        api.getSettingsStatus(token).catch(() => null),
       ]);
       setTickets(t);
       setDisputes(d);
@@ -209,6 +233,22 @@ export default function YantraDeskConsole() {
       setTechnicians(tech);
       setVendors(vend);
       setParts(p);
+      setPmWatchlist(pm);
+      if (cfg) {
+        setSettingsStatus(cfg);
+        setWaPolicyForm((prev) =>
+          prev.dirty
+            ? prev
+            : {
+                mode:
+                  cfg.whatsapp_whitelist_mode === "whitelist_locked"
+                    ? "whitelist_locked"
+                    : "open_except_failsafe",
+                numbersText: (cfg.whatsapp_allowed_numbers || []).join(", "),
+                dirty: false,
+              }
+        );
+      }
       if (ai) {
         setAiSettings(ai);
         setAiForm((prev) => ({
@@ -231,6 +271,107 @@ export default function YantraDeskConsole() {
     const id = setInterval(refreshAll, 5000);
     return () => clearInterval(id);
   }, [token, autoRefresh, refreshAll]);
+
+  async function handleLogPm(assetId: string, serialNo: string) {
+    if (!token) return;
+    try {
+      await api.logAssetPm(token, assetId);
+      toast.success(`Preventive Maintenance logged for ${serialNo}`);
+      await refreshAll();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to log PM");
+    }
+  }
+
+  async function handlePreviewQcPhoto(ticketId: string) {
+    if (!token) return;
+    try {
+      const url = await api.fetchQcPhotoUrl(token, ticketId);
+      setPhotoPreview((prev) => {
+        if (prev?.url) URL.revokeObjectURL(prev.url);
+        return { ticketId, url };
+      });
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to load old-part photo");
+    }
+  }
+
+  function closePhotoPreview() {
+    setPhotoPreview((prev) => {
+      if (prev?.url) URL.revokeObjectURL(prev.url);
+      return null;
+    });
+  }
+
+  async function handleResolveQc(
+    ticketId: string,
+    resolution: "PASSED" | "WAIVED",
+    reason: string
+  ) {
+    if (!token) return;
+    try {
+      await api.resolveQcDispute(token, ticketId, {
+        resolution,
+        reason,
+        clear_discrepancy: true,
+      });
+      toast.success(`QC dispute for ${ticketId} marked ${resolution} & ticket closed`);
+      await refreshAll();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to resolve QC dispute");
+    }
+  }
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    if (pwdForm.next.length < 6) {
+      toast.error("New password must be at least 6 characters");
+      return;
+    }
+    if (pwdForm.next !== pwdForm.confirm) {
+      toast.error("New passwords do not match");
+      return;
+    }
+    try {
+      await api.changePassword(token, pwdForm.current, pwdForm.next);
+      toast.success("Supervisor password updated");
+      setPwdForm({ current: "", next: "", confirm: "" });
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Password update failed");
+    }
+  }
+
+  async function handleSaveWhatsappPolicy(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    try {
+      const allowed_numbers = waPolicyForm.numbersText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const updated = await api.updateWhatsappPolicy(token, {
+        mode: waPolicyForm.mode,
+        allowed_numbers,
+      });
+      setSettingsStatus(updated);
+      setWaPolicyForm({
+        mode:
+          updated.whatsapp_whitelist_mode === "whitelist_locked"
+            ? "whitelist_locked"
+            : "open_except_failsafe",
+        numbersText: (updated.whatsapp_allowed_numbers || []).join(", "),
+        dirty: false,
+      });
+      toast.success(
+        updated.whatsapp_whitelist_mode === "open_except_failsafe"
+          ? "Safe-mode disabled: Prod/Open active (blocks +9100000... demo numbers)"
+          : `Strict whitelist active (${updated.whatsapp_allowed_count} numbers)`
+      );
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to update WhatsApp policy");
+    }
+  }
 
   async function handleSaveAiSettings(e: React.FormEvent) {
     e.preventDefault();
@@ -321,10 +462,19 @@ export default function YantraDeskConsole() {
     try {
       const detail = await api.getTechnician(token, id);
       setSelectedTech(detail);
+      let parsedSkills = detail.technician.skills_json || "";
+      try {
+        const arr = JSON.parse(detail.technician.skills_json);
+        if (Array.isArray(arr)) parsedSkills = arr.join(", ");
+      } catch {
+        // keep raw text fallback if not JSON array
+      }
       setEditTechForm({
+        name: detail.technician.name,
         phone: detail.technician.phone,
         zone: detail.technician.zone,
         preferred_language: detail.technician.preferred_language,
+        skills: parsedSkills,
       });
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to load technician");
@@ -390,9 +540,19 @@ export default function YantraDeskConsole() {
     e.preventDefault();
     if (!token || !selectedTech) return;
     try {
-      await api.updateTechnician(token, selectedTech.technician.id, editTechForm);
+      const skills = editTechForm.skills
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      await api.updateTechnician(token, selectedTech.technician.id, {
+        name: editTechForm.name,
+        phone: editTechForm.phone,
+        zone: editTechForm.zone,
+        preferred_language: editTechForm.preferred_language,
+        skills,
+      });
       toast.success("Technician updated & phone history preserved");
-      await openTech(selectedTech.technician.id);
+      setSelectedTech(null);
       await refreshAll();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Update technician failed");
@@ -405,7 +565,7 @@ export default function YantraDeskConsole() {
     try {
       await api.updateVendor(token, selectedVendor.vendor.vendor_id, editVendorForm);
       toast.success("Vendor updated & phone history preserved");
-      await openVendor(selectedVendor.vendor.vendor_id);
+      setSelectedVendor(null);
       await refreshAll();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Update vendor failed");
@@ -746,7 +906,7 @@ export default function YantraDeskConsole() {
               onClick={() => setTab("ai_settings")}
               icon={<Settings className="w-4 h-4" />}
             >
-              AI Model &amp; API
+              Settings &amp; AI
             </SideBtn>
           </nav>
         </div>
@@ -809,8 +969,12 @@ export default function YantraDeskConsole() {
                 disputes={disputes}
                 customers={customers}
                 auditFeed={auditFeed}
+                technicians={technicians}
+                contracts={contracts}
+                pmWatchlist={pmWatchlist}
                 onNavigate={(nextTab) => setTab(nextTab)}
                 onInspectTicket={openTicket}
+                onInspectCustomer={openCustomer}
               />
             </div>
           )}
@@ -906,12 +1070,19 @@ export default function YantraDeskConsole() {
 
           {tab === "qc" && (
             <div data-tour="qc">
-              <QcMatrix disputes={disputes} tickets={tickets} />
+              <QcMatrix
+                disputes={disputes}
+                tickets={tickets}
+                onResolve={handleResolveQc}
+                onInspectTicket={(id) => openTicket(id)}
+                onPreviewPhoto={handlePreviewQcPhoto}
+              />
             </div>
           )}
 
           {tab === "customers" && (
-            <div className="grid lg:grid-cols-3 gap-6" data-tour="customers">
+            <div className="space-y-6" data-tour="customers">
+              <div className="grid lg:grid-cols-3 gap-6">
               <Card className="lg:col-span-2">
                 <CardHeader>
                   <CardTitle>Customer Profiles &amp; Equipment Assets</CardTitle>
@@ -1015,6 +1186,95 @@ export default function YantraDeskConsole() {
                   </form>
                 </CardContent>
               </Card>
+              </div>
+
+              <Card>
+                <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle>Preventive Maintenance (PM) Alert &amp; Overdue Watchlist</CardTitle>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      Assets overdue or due within 15 days risk <code>VOID_PM_SKIPPED</code> on breakdown.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="rose">
+                      {pmWatchlist.filter((i) => i.pm_status === "OVERDUE").length} Overdue
+                    </Badge>
+                    <Badge variant="amber">
+                      {pmWatchlist.filter((i) => i.pm_status === "DUE_SOON").length} Due Soon
+                    </Badge>
+                    <Badge variant="emerald">
+                      {pmWatchlist.filter((i) => i.pm_status === "COMPLIANT").length} Compliant
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="p-0">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Asset</TableHead>
+                        <TableHead>Customer</TableHead>
+                        <TableHead>AMC / Interval</TableHead>
+                        <TableHead>PM Age</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Action</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {pmWatchlist.map((item) => (
+                        <TableRow key={item.asset_id}>
+                          <TableCell className="text-xs">
+                            <div className="font-mono font-semibold text-amber-700 dark:text-amber-300">
+                              {item.serial_no}
+                            </div>
+                            <div className="text-slate-500 dark:text-slate-400">
+                              {item.equipment_type} · {item.model_code}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-xs text-slate-800 dark:text-slate-200">
+                            {item.company_name}
+                          </TableCell>
+                          <TableCell className="text-xs text-slate-600 dark:text-slate-400">
+                            {item.contract_no || "No AMC"} · {item.pm_interval_days}d
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            <span className="font-semibold text-slate-900 dark:text-white">
+                              {item.days_since_pm}d
+                            </span>{" "}
+                            <span className="text-slate-500 dark:text-slate-400">
+                              {item.pm_status === "OVERDUE"
+                                ? `(${item.pm_overdue_days}d overdue)`
+                                : `(${item.days_until_due}d left)`}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              variant={
+                                item.pm_status === "OVERDUE"
+                                  ? "rose"
+                                  : item.pm_status === "DUE_SOON"
+                                    ? "amber"
+                                    : "emerald"
+                              }
+                            >
+                              {item.pm_status}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => handleLogPm(item.asset_id, item.serial_no)}
+                            >
+                              Log PM Done
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
             </div>
           )}
 
@@ -1070,46 +1330,105 @@ export default function YantraDeskConsole() {
               {inventorySubTab === "technicians" && (
                 <div className="grid lg:grid-cols-2 gap-6 items-start">
                   <Card>
-                    <CardHeader>
-                      <CardTitle>Field Technicians ({technicians.length})</CardTitle>
+                    <CardHeader className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <CardTitle>Field Technicians ({technicians.length})</CardTitle>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Zone &amp; Live Workload
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {["ALL", ...Array.from(new Set(technicians.map((t) => t.zone).filter(Boolean)))].map(
+                          (zone) => (
+                            <button
+                              key={zone}
+                              type="button"
+                              onClick={() => setTechZoneFilter(zone)}
+                              className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                                techZoneFilter === zone
+                                  ? "bg-amber-500 text-slate-950 shadow-sm"
+                                  : "border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                              }`}
+                            >
+                              {zone === "ALL" ? "All Zones" : zone}
+                            </button>
+                          )
+                        )}
+                      </div>
                     </CardHeader>
                     <CardContent className="p-0 divide-y divide-slate-200 dark:divide-slate-800/80">
-                      {technicians.map((t) => {
-                        let skills: string[] = [];
-                        try {
-                          const parsed = JSON.parse(t.skills_json);
-                          if (Array.isArray(parsed)) skills = parsed.map(String);
-                        } catch {
-                          if (t.skills_json) skills = [t.skills_json];
-                        }
-                        return (
-                          <div key={t.id} className="p-4 text-xs flex items-center justify-between gap-3">
-                            <div className="space-y-1.5 min-w-0">
-                              <div className="font-semibold text-sm text-slate-900 dark:text-white">
-                                {t.name}{" "}
-                                <span className="text-slate-400 font-normal">
-                                  ({t.zone})
-                                </span>
-                              </div>
-                              <div className="text-slate-500 dark:text-slate-400">
-                                {t.phone} · Lang: {t.preferred_language.toUpperCase()}
-                              </div>
-                              {skills.length > 0 && (
-                                <div className="flex flex-wrap gap-1 pt-0.5">
-                                  {skills.map((s) => (
-                                    <Badge key={s} variant="default">
-                                      {s}
-                                    </Badge>
-                                  ))}
+                      {technicians
+                        .filter((t) => techZoneFilter === "ALL" || t.zone === techZoneFilter)
+                        .map((t) => {
+                          let skills: string[] = [];
+                          try {
+                            const parsed = JSON.parse(t.skills_json);
+                            if (Array.isArray(parsed)) skills = parsed.map(String);
+                          } catch {
+                            if (t.skills_json) skills = [t.skills_json];
+                          }
+                          const assignedTickets = tickets.filter(
+                            (tk) => tk.assigned_tech_id === t.id
+                          );
+                          const activeTickets = assignedTickets.filter(
+                            (tk) => tk.status !== "CLOSED" && tk.status !== "REJECTED"
+                          );
+                          return (
+                            <div key={t.id} className="p-4 text-xs flex items-start justify-between gap-3">
+                              <div className="space-y-1.5 min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-semibold text-sm text-slate-900 dark:text-white">
+                                    {t.name}{" "}
+                                    <span className="text-slate-400 font-normal">
+                                      ({t.zone})
+                                    </span>
+                                  </span>
+                                  <Badge
+                                    variant={
+                                      activeTickets.length === 0
+                                        ? "emerald"
+                                        : activeTickets.length === 1
+                                          ? "amber"
+                                          : "rose"
+                                    }
+                                  >
+                                    {activeTickets.length} active · {assignedTickets.length} total
+                                  </Badge>
                                 </div>
-                              )}
+                                <div className="text-slate-500 dark:text-slate-400">
+                                  {t.phone} · Lang: {t.preferred_language.toUpperCase()}
+                                </div>
+                                {skills.length > 0 && (
+                                  <div className="flex flex-wrap gap-1 pt-0.5">
+                                    {skills.map((s) => (
+                                      <Badge key={s} variant="default">
+                                        {s}
+                                      </Badge>
+                                    ))}
+                                  </div>
+                                )}
+                                {activeTickets.length > 0 && (
+                                  <div className="flex flex-wrap gap-1.5 pt-1">
+                                    {activeTickets.map((tk) => (
+                                      <button
+                                        key={tk.id}
+                                        type="button"
+                                        onClick={() => openTicket(tk.id)}
+                                        className="rounded-md border border-amber-300/80 bg-amber-50/70 px-2 py-0.5 font-mono text-[11px] text-amber-800 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20 cursor-pointer"
+                                        title={`Inspect ${tk.id} (${tk.status})`}
+                                      >
+                                        {tk.id} · {tk.status}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                              <Button variant="secondary" size="sm" onClick={() => openTech(t.id)}>
+                                Edit
+                              </Button>
                             </div>
-                            <Button variant="secondary" size="sm" onClick={() => openTech(t.id)}>
-                              Edit
-                            </Button>
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
                     </CardContent>
                   </Card>
 
@@ -1539,7 +1858,34 @@ export default function YantraDeskConsole() {
           )}
 
           {tab === "ai_settings" && (
-            <div className="grid lg:grid-cols-2 gap-6 items-start">
+            <div className="space-y-5">
+              <div className="inline-flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900/70">
+                <button
+                  type="button"
+                  onClick={() => setSettingsSubTab("ai")}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                    settingsSubTab === "ai"
+                      ? "bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                  }`}
+                >
+                  AI Model &amp; API
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSettingsSubTab("security")}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                    settingsSubTab === "security"
+                      ? "bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+                  }`}
+                >
+                  WhatsApp &amp; Security
+                </button>
+              </div>
+
+              {settingsSubTab === "ai" && (
+                <div className="grid lg:grid-cols-2 gap-6 items-start">
               <Card>
                 <CardHeader>
                   <CardTitle>Custom AI Model &amp; API Key (Live Runtime)</CardTitle>
@@ -1720,6 +2066,280 @@ export default function YantraDeskConsole() {
                 </CardContent>
               </Card>
             </div>
+              )}
+
+              {settingsSubTab === "security" && (
+                <div className="grid lg:grid-cols-2 gap-6 items-start">
+                  <Card>
+                    <CardHeader className="flex flex-row items-center justify-between">
+                      <div>
+                        <CardTitle>WhatsApp Bridge &amp; Safe-Mode</CardTitle>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                          Live bridge health and runtime outbound guardrail
+                        </p>
+                      </div>
+                      <Button variant="secondary" size="sm" onClick={refreshAll}>
+                        <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+                        Check
+                      </Button>
+                    </CardHeader>
+                    <CardContent className="space-y-5 text-xs">
+                      <div
+                        className={`flex items-start justify-between gap-3 p-3.5 rounded-xl border ${
+                          settingsStatus?.bridge_connected
+                            ? "border-emerald-200/80 bg-emerald-50/50 dark:border-emerald-500/25 dark:bg-emerald-500/5"
+                            : settingsStatus?.bridge_reachable
+                              ? "border-amber-200/80 bg-amber-50/50 dark:border-amber-500/25 dark:bg-amber-500/5"
+                              : "border-rose-200/80 bg-rose-50/40 dark:border-rose-500/25 dark:bg-rose-500/5"
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          {settingsStatus?.bridge_connected ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
+                          ) : settingsStatus?.bridge_reachable ? (
+                            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
+                          ) : (
+                            <XCircle className="w-4 h-4 text-rose-500 dark:text-rose-400 mt-0.5 shrink-0" />
+                          )}
+                          <div>
+                            <div className="font-semibold text-sm text-slate-900 dark:text-white">
+                              Baileys WhatsApp Bridge
+                            </div>
+                            <div className="text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
+                              {settingsStatus?.bridge_connected ? (
+                                <>
+                                  Linked as{" "}
+                                  <span className="font-medium text-slate-900 dark:text-slate-200">
+                                    {settingsStatus.bridge_user_name || "WhatsApp"}
+                                  </span>{" "}
+                                  <span className="font-mono text-[11px] opacity-80">
+                                    ({settingsStatus.bridge_user_id || "active"})
+                                  </span>
+                                </>
+                              ) : settingsStatus?.bridge_has_qr ? (
+                                "Bridge waiting — scan QR code in Terminal 3"
+                              ) : settingsStatus?.bridge_reachable ? (
+                                "Bridge reachable — initializing session..."
+                              ) : (
+                                <>
+                                  Not running — start Terminal 3 with{" "}
+                                  <code className="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 font-mono text-[11px] text-slate-800 dark:text-slate-200">
+                                    cd bridge &amp;&amp; npm start
+                                  </code>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <Badge
+                          variant={
+                            settingsStatus?.bridge_connected
+                              ? "emerald"
+                              : settingsStatus?.bridge_reachable
+                                ? "amber"
+                                : "rose"
+                          }
+                        >
+                          {settingsStatus?.bridge_connected
+                            ? "CONNECTED"
+                            : settingsStatus?.bridge_has_qr
+                              ? "SCAN QR"
+                              : settingsStatus?.bridge_reachable
+                                ? "CONNECTING"
+                                : "OFFLINE"}
+                        </Badge>
+                      </div>
+
+                      <form
+                        onSubmit={handleSaveWhatsappPolicy}
+                        className="space-y-3.5 pt-4 border-t border-slate-200 dark:border-slate-800"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <div className="font-semibold text-sm text-slate-900 dark:text-white">
+                              Outbound Safe-Mode Policy
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                              No <code className="font-mono">.env</code> edit needed · Demo prefix{" "}
+                              <code className="font-mono">{settingsStatus?.fail_safe_prefix || "+9100000..."}</code>{" "}
+                              always muted
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            {waPolicyForm.dirty && (
+                              <Badge variant="default">Unsaved</Badge>
+                            )}
+                            <Badge
+                              variant={
+                                settingsStatus?.whatsapp_whitelist_mode === "whitelist_locked"
+                                  ? "amber"
+                                  : "emerald"
+                              }
+                            >
+                              {settingsStatus?.whatsapp_whitelist_mode === "whitelist_locked"
+                                ? `WHITELIST (${settingsStatus.whatsapp_allowed_count})`
+                                : "PROD / OPEN"}
+                            </Badge>
+                          </div>
+                        </div>
+
+                        <div className="grid sm:grid-cols-2 gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setWaPolicyForm((prev) => ({
+                                ...prev,
+                                mode: "open_except_failsafe",
+                                dirty: true,
+                              }))
+                            }
+                            className={`rounded-xl border p-3 text-left transition cursor-pointer flex items-start gap-2.5 ${
+                              waPolicyForm.mode === "open_except_failsafe"
+                                ? "border-emerald-500 bg-emerald-50/80 text-emerald-950 ring-1 ring-emerald-500/30 dark:border-emerald-400 dark:bg-emerald-500/10 dark:text-emerald-100"
+                                : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-300 dark:hover:border-slate-700"
+                            }`}
+                          >
+                            <ShieldCheck
+                              className={`w-4 h-4 mt-0.5 shrink-0 ${
+                                waPolicyForm.mode === "open_except_failsafe"
+                                  ? "text-emerald-600 dark:text-emerald-400"
+                                  : "text-slate-400"
+                              }`}
+                            />
+                            <div className="space-y-0.5">
+                              <div className="font-semibold text-xs">Prod / Fail-Safe Open</div>
+                              <div className="text-[11px] opacity-80 leading-snug">
+                                Reply to any real WhatsApp number; keep demo placeholders blocked.
+                              </div>
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setWaPolicyForm((prev) => ({
+                                ...prev,
+                                mode: "whitelist_locked",
+                                dirty: true,
+                              }))
+                            }
+                            className={`rounded-xl border p-3 text-left transition cursor-pointer flex items-start gap-2.5 ${
+                              waPolicyForm.mode === "whitelist_locked"
+                                ? "border-amber-500 bg-amber-50/80 text-amber-950 ring-1 ring-amber-500/30 dark:border-amber-400 dark:bg-amber-500/10 dark:text-amber-100"
+                                : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-300 dark:hover:border-slate-700"
+                            }`}
+                          >
+                            <ShieldAlert
+                              className={`w-4 h-4 mt-0.5 shrink-0 ${
+                                waPolicyForm.mode === "whitelist_locked"
+                                  ? "text-amber-600 dark:text-amber-400"
+                                  : "text-slate-400"
+                              }`}
+                            />
+                            <div className="space-y-0.5">
+                              <div className="font-semibold text-xs">Strict Whitelist Only</div>
+                              <div className="text-[11px] opacity-80 leading-snug">
+                                Restrict live outbound WhatsApp messages to approved numbers only.
+                              </div>
+                            </div>
+                          </button>
+                        </div>
+
+                        {waPolicyForm.mode === "whitelist_locked" ? (
+                          <div className="space-y-1.5 p-3 rounded-xl bg-slate-50/80 border border-slate-200 dark:bg-slate-900/50 dark:border-slate-800">
+                            <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                              Allowed Numbers / LIDs (comma-separated)
+                            </label>
+                            <Input
+                              className="font-mono text-xs"
+                              placeholder="+917009518347, +9198..."
+                              value={waPolicyForm.numbersText}
+                              onChange={(e) =>
+                                setWaPolicyForm((prev) => ({
+                                  ...prev,
+                                  numbersText: e.target.value,
+                                  dirty: true,
+                                }))
+                              }
+                            />
+                            {waPolicyForm.numbersText.trim() && (
+                              <div className="flex flex-wrap gap-1 pt-1">
+                                {waPolicyForm.numbersText
+                                  .split(",")
+                                  .map((n) => n.trim())
+                                  .filter(Boolean)
+                                  .map((num, idx) => (
+                                    <Badge key={`${num}-${idx}`} variant="amber">
+                                      {num}
+                                    </Badge>
+                                  ))}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="px-3 py-2 rounded-lg bg-emerald-50/60 border border-emerald-200/70 text-[11px] text-emerald-800 dark:bg-emerald-500/10 dark:border-emerald-500/20 dark:text-emerald-200">
+                            Open mode: incoming real customers and registered phone numbers receive live WhatsApp replies immediately.
+                          </div>
+                        )}
+
+                        <Button type="submit" className="w-full">
+                          Apply Outbound Policy Live
+                        </Button>
+                      </form>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Supervisor Security &amp; Preferences</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-5">
+                      <form onSubmit={handleChangePassword} className="space-y-3">
+                        <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                          Change Supervisor Password ({supervisor?.email})
+                        </div>
+                        <Input
+                          type="password"
+                          placeholder="Current password"
+                          value={pwdForm.current}
+                          onChange={(e) => setPwdForm({ ...pwdForm, current: e.target.value })}
+                          required
+                        />
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <Input
+                            type="password"
+                            placeholder="New password (min 6 chars)"
+                            value={pwdForm.next}
+                            onChange={(e) => setPwdForm({ ...pwdForm, next: e.target.value })}
+                            required
+                          />
+                          <Input
+                            type="password"
+                            placeholder="Confirm new password"
+                            value={pwdForm.confirm}
+                            onChange={(e) => setPwdForm({ ...pwdForm, confirm: e.target.value })}
+                            required
+                          />
+                        </div>
+                        <Button type="submit" className="w-full">
+                          Update Password
+                        </Button>
+                      </form>
+
+                      <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap gap-2">
+                        <Button variant="secondary" size="sm" onClick={() => setTourOpen(true)}>
+                          <HelpCircle className="w-3.5 h-3.5" /> Replay Guided Tour
+                        </Button>
+                        <Button variant="secondary" size="sm" onClick={toggleTheme}>
+                          {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                          Switch to {darkMode ? "Light" : "Dark"} Theme
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
+            </div>
           )}
         </main>
       </div>
@@ -1873,6 +2493,16 @@ export default function YantraDeskConsole() {
               <DialogTitle>Edit Technician: {selectedTech.technician.name}</DialogTitle>
               <form onSubmit={handleUpdateTech} className="space-y-3">
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 space-y-1">
+                  <span>Technician Name</span>
+                  <Input
+                    value={editTechForm.name}
+                    onChange={(e) =>
+                      setEditTechForm({ ...editTechForm, name: e.target.value })
+                    }
+                    required
+                  />
+                </label>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 space-y-1">
                   <span>WhatsApp Phone</span>
                   <Input
                     value={editTechForm.phone}
@@ -1911,6 +2541,16 @@ export default function YantraDeskConsole() {
                     </select>
                   </label>
                 </div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 space-y-1">
+                  <span>Skills (comma-separated)</span>
+                  <Input
+                    placeholder="Chiller, HVAC, DG_Set"
+                    value={editTechForm.skills}
+                    onChange={(e) =>
+                      setEditTechForm({ ...editTechForm, skills: e.target.value })
+                    }
+                  />
+                </label>
                 <Button type="submit" className="w-full">
                   Save Technician Profile
                 </Button>
@@ -2009,6 +2649,47 @@ export default function YantraDeskConsole() {
                   ))}
                 </div>
               )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Old-Part Photo Proof Modal */}
+      <Dialog
+        open={!!photoPreview}
+        onOpenChange={(open) => !open && closePhotoPreview()}
+      >
+        <DialogContent className="space-y-4">
+          {photoPreview && (
+            <>
+              <DialogTitle className="font-mono text-amber-700 dark:text-amber-300">
+                Old-Part Photo Proof · {photoPreview.ticketId}
+              </DialogTitle>
+              <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 flex items-center justify-center max-h-[65vh]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={photoPreview.url}
+                  alt={`Old part photo proof for ${photoPreview.ticketId}`}
+                  className="max-h-[65vh] w-auto object-contain"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    const tid = photoPreview.ticketId;
+                    closePhotoPreview();
+                    openTicket(tid);
+                  }}
+                >
+                  Inspect Ticket
+                </Button>
+                <Button type="button" size="sm" onClick={closePhotoPreview}>
+                  Close
+                </Button>
+              </div>
             </>
           )}
         </DialogContent>
