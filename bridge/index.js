@@ -95,7 +95,8 @@ async function startBridge() {
     syncFullHistory: false,
     connectTimeoutMs: 60_000,
     maxMsgRetryCount: 1,
-    shouldIgnoreJid: (jid) => jid === "status@broadcast" || jid.endsWith("@g.us"),
+    shouldIgnoreJid: (jid) =>
+      typeof jid !== "string" || !jid || jid === "status@broadcast" || jid.endsWith("@g.us"),
     logger: pino({ level: "warn" }),
     printQRInTerminal: false,
   });
