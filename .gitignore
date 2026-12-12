@@ -16,4 +16,4 @@ sie-model.md
 docs/*
 !docs/workflow.md
 !docs/testing-playbook.md
-!docs/team-testing-guide.md
+!docs/role-based-testing-guide.md
