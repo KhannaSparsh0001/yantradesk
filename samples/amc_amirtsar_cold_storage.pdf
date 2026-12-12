@@ -1,0 +1,150 @@
+%PDF-1.4
+1 0 obj
+<<
+/Type /Catalog
+/Pages 2 0 R
+>>
+endobj
+2 0 obj
+<<
+/Type /Pages
+/Kids [3 0 R]
+/Count 1
+>>
+endobj
+3 0 obj
+<<
+/Type /Page
+/Parent 2 0 R
+/MediaBox [0 0 612 792]
+/Contents 4 0 R
+/Resources <<
+/Font <<
+/F1 5 0 R
+>>
+>>
+>>
+endobj
+4 0 obj
+<<
+/Length 1850
+>>
+stream
+BT
+/F1 16 Tf
+50 750 Td
+(ANNUAL MAINTENANCE CONTRACT) Tj
+0 -30 Td
+/F1 12 Tf
+(Contract No: AMC-2026-AMIRTSAR-01) Tj
+0 -20 Td
+(Date: January 1, 2026) Tj
+0 -40 Td
+/F1 14 Tf
+(PARTIES:) Tj
+0 -25 Td
+/F1 11 Tf
+(Service Provider: YantraDesk Industrial Services Pvt Ltd) Tj
+0 -18 Td
+(Customer: Amirtsar Cold Storage Pvt Ltd) Tj
+0 -18 Td
+(Site Address: Plot 23, Industrial Area Phase 2, Chandigarh) Tj
+0 -18 Td
+(Contact: +918968520989) Tj
+0 -35 Td
+/F1 14 Tf
+(EQUIPMENT COVERED:) Tj
+0 -25 Td
+/F1 11 Tf
+(1. Chiller Unit: CH-120, Model: 3321, Capacity: 50 TR) Tj
+0 -18 Td
+(   Installation Date: March 2024) Tj
+0 -35 Td
+/F1 14 Tf
+(CONTRACT PERIOD:) Tj
+0 -25 Td
+/F1 11 Tf
+(Start Date: January 1, 2026) Tj
+0 -18 Td
+(End Date: December 31, 2026) Tj
+0 -18 Td
+(Contract Value: INR 85,000 + GST per annum) Tj
+0 -35 Td
+/F1 14 Tf
+(SLA TERMS:) Tj
+0 -25 Td
+/F1 11 Tf
+(Response Time: 4 hours from breakdown notification) Tj
+0 -18 Td
+(SLA Penalty: INR 3000 per hour delay beyond 4 hours) Tj
+0 -35 Td
+/F1 14 Tf
+(SCOPE OF WORK - COVERED PARTS:) Tj
+0 -25 Td
+/F1 11 Tf
+(1. Electrical Components: Contactors, overload relays, control PCBs) Tj
+0 -18 Td
+(2. Compressor overload protectors and thermal switches) Tj
+0 -18 Td
+(3. Condenser and evaporator fan motors) Tj
+0 -18 Td
+(4. Capacitors \(start and run capacitors for compressor/fans\)) Tj
+0 -18 Td
+(5. All electrical wiring and connections) Tj
+0 -35 Td
+/F1 14 Tf
+(EXCLUSIONS - NOT COVERED BY AMC:) Tj
+0 -25 Td
+/F1 11 Tf
+(1. Refrigerant gas refilling \(R410A, R404A, R22\) - charged separately) Tj
+0 -18 Td
+(2. Compressor replacement - billed to customer at actual cost) Tj
+0 -18 Td
+(3. Physical damage caused by external factors or negligence) Tj
+0 -18 Td
+(4. Air filters and consumable belts) Tj
+0 -35 Td
+/F1 14 Tf
+(PREVENTIVE MAINTENANCE SCHEDULE:) Tj
+0 -25 Td
+/F1 11 Tf
+(Frequency: Once every 90 days \(Quarterly PM mandatory\)) Tj
+0 -18 Td
+(PM Activities: Coil cleaning, amp check, lubrication, tightening) Tj
+0 -18 Td
+(IMPORTANT: If quarterly PM is skipped or delayed beyond 90 days,) Tj
+0 -18 Td
+(AMC warranty coverage becomes void and all repairs will be) Tj
+0 -18 Td
+(charged at actual cost to the customer.) Tj
+0 -35 Td
+/F1 10 Tf
+(Authorized Signatory \(Customer\): _____________________) Tj
+0 -20 Td
+(Authorized Signatory \(YantraDesk\): _____________________) Tj
+ET
+endstream
+endobj
+5 0 obj
+<<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+endobj
+xref
+0 6
+0000000000 65535 f
+0000000009 00000 n
+0000000058 00000 n
+0000000115 00000 n
+0000000262 00000 n
+0000002164 00000 n
+trailer
+<<
+/Size 6
+/Root 1 0 R
+>>
+startxref
+2262
+%%EOF
