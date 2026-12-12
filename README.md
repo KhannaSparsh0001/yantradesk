@@ -178,6 +178,12 @@ Every edit automatically writes an immutable `old_phone → new_phone` record to
    ```
 4. Send a breakdown text, `.ogg` voice note, or serial-plate photo from WhatsApp—or message from an **unregistered** number to see the polite registration prompt without creating phantom tickets.
 
+#### Test with one WhatsApp account
+
+From the `bridge` folder in PowerShell, set `$env:SELF_CHAT_TEST_ENABLED = "true"` before running `npm start`. Save the linked number on a demo customer and allow that number in **Settings & AI → WhatsApp & Security → Strict Whitelist Only**. You can now send a breakdown report in WhatsApp's **Message yourself** chat. The bridge skips its own replies so they do not start another conversation.
+
+After a ticket exists, send `kab theek hoga?` to ask about the latest open ticket or `status tkt-1234abcd` with your actual ticket ID. The bot reports the saved status and says when a repair time is still unknown.
+
 ---
 
 ## Automated Testing Suite

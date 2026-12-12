@@ -225,6 +225,24 @@ pub async fn list_tickets(pool: &SqlitePool) -> Result<Vec<ServiceTicket>, AppEr
     Ok(rows)
 }
 
+pub async fn find_customer_status_ticket(
+    pool: &SqlitePool,
+    customer_id: &str,
+    ticket_id: Option<&str>,
+) -> Result<Option<ServiceTicket>, AppError> {
+    let ticket = sqlx::query_as::<_, ServiceTicket>(
+        "SELECT * FROM service_tickets
+         WHERE customer_id = ? AND (? IS NULL OR id = ?)
+         ORDER BY (status IN ('CLOSED', 'REJECTED')), created_at DESC, id DESC LIMIT 1",
+    )
+    .bind(customer_id)
+    .bind(ticket_id)
+    .bind(ticket_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(ticket)
+}
+
 pub async fn list_audit_logs_for_ticket(
     pool: &SqlitePool,
     ticket_id: &str,

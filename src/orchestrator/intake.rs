@@ -32,6 +32,12 @@ pub async fn process_customer_message(
     customer: Customer,
     event: InboundEvent,
 ) -> Result<OrchestratorOutcome, AppError> {
+    if event.media_path.is_none() {
+        if let Some(text) = event.text.as_deref().filter(|text| is_status_question(text)) {
+            return reply_with_ticket_status(state, &customer, &event, text).await;
+        }
+    }
+
     let in_wamid = event
         .wamid
         .clone()
@@ -368,6 +374,83 @@ pub async fn process_customer_message(
         status: ticket_status.into(),
         decision_summary: forensics.reasons.join("; "),
         outbound_messages,
+    })
+}
+
+fn is_status_question(text: &str) -> bool {
+    let words: Vec<_> = text
+        .split_whitespace()
+        .map(|word| word.trim_matches(|ch: char| ch.is_ascii_punctuation()))
+        .collect();
+    let phrase = words.join(" ").to_lowercase();
+    matches!(phrase.as_str(), "status" | "status please" | "any update" | "any updates")
+        || (phrase.contains("tkt-") && words.iter().any(|word| word.eq_ignore_ascii_case("status")))
+        || [
+            "kab theek", "kab thik", "kab tak theek", "kab tak thik", "kab tak hoga",
+            "kab aayega", "kab ayega", "kab aayenge", "kitna time lagega", "कब ठीक",
+            "कब तक ठीक", "when will it be fixed", "when will the technician", "repair update",
+            "ticket status", "status of", "status update", "how long will the repair take",
+        ]
+        .iter()
+        .any(|query| phrase.contains(query))
+}
+
+#[test]
+fn identifies_status_questions_without_matching_fault_reports() {
+    assert!(is_status_question("Kab theek hoga?"));
+    assert!(is_status_question("status tkt-939ab3ea"));
+    assert!(is_status_question("कब तक ठीक होगा?"));
+    assert!(!is_status_question("CH-9082 status light is blinking red"));
+    assert!(!is_status_question("CH-9082 outdoor relay failed"));
+}
+
+async fn reply_with_ticket_status(
+    state: &AppState,
+    customer: &Customer,
+    event: &InboundEvent,
+    text: &str,
+) -> Result<OrchestratorOutcome, AppError> {
+    let normalized = text.to_ascii_lowercase();
+    let requested_id = normalized
+        .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '-')
+        .find(|word| word.starts_with("tkt-") && word.len() > 4);
+    let ticket = repo::find_customer_status_ticket(&state.db, &customer.id, requested_id).await?;
+    let ticket_id = ticket.as_ref().map(|ticket| ticket.id.as_str());
+    let wamid = event.wamid.clone().unwrap_or_else(|| format!("in-{}", Uuid::new_v4()));
+    repo::insert_whatsapp_message(
+        &state.db, &wamid, ticket_id, "CUSTOMER", &customer.phone, "INBOUND",
+        event.media_type.as_deref(), None, None, Some(text), None, Some("NOT_APPLICABLE"),
+    )
+    .await?;
+
+    let message = if let Some(ticket) = &ticket {
+        let update = match ticket.status.as_str() {
+            "DISPATCHED" => "A technician has been assigned. We do not have a confirmed arrival or repair time yet.",
+            "AWAITING_APPROVAL" => "The repair is awaiting supervisor approval. There is no confirmed repair time yet.",
+            "NEEDS_CLARIFICATION" => "We need the equipment serial number or a clear photo of the serial plate before we can proceed.",
+            "QC_PENDING" | "BILL_DISPUTED" => "The technician has reported the work. The service team is reviewing the job.",
+            "CLOSED" => "This service ticket is closed.",
+            "REJECTED" => "The supervisor declined the repair request.",
+            _ => "The ticket is under review. We do not have a confirmed repair time yet.",
+        };
+        format!("Update for ticket {}. {update}", ticket.id)
+    } else if let Some(id) = requested_id {
+        format!("I could not find ticket {id} on your account. Please check the ticket number.")
+    } else {
+        "I could not find a service ticket for your account. If you need a repair, send the equipment serial number and describe the fault.".into()
+    };
+
+    let reply = comms::dispatch_guarded_reply(
+        state, ticket_id, "CUSTOMER", &customer.phone, &customer.preferred_language, &message,
+        "Customer ticket status update; do not invent a time or make a commitment",
+    )
+    .await?;
+    Ok(OrchestratorOutcome {
+        role: "CUSTOMER".into(),
+        ticket_id: ticket_id.map(str::to_owned),
+        status: ticket.as_ref().map_or("NO_TICKET", |ticket| ticket.status.as_str()).into(),
+        decision_summary: "Answered customer status question from existing ticket records".into(),
+        outbound_messages: vec![reply],
     })
 }
 
