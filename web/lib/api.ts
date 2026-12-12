@@ -237,13 +237,16 @@ async function apiFetch<T>(
   }
   if (!res.ok) {
     const body = await res.text();
+    let message = body || `HTTP ${res.status}`;
     try {
       const parsed = JSON.parse(body);
-      if (parsed?.error) throw new Error(parsed.error);
-    } catch (e) {
-      if (e instanceof Error && !body.startsWith("{")) throw e;
+      if (typeof parsed?.error === "string" && parsed.error) {
+        message = parsed.error;
+      }
+    } catch {
+      // Plain-text responses already have a message.
     }
-    throw new Error(body || `HTTP ${res.status}`);
+    throw new Error(message);
   }
   return res.json() as Promise<T>;
 }
