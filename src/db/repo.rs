@@ -98,7 +98,18 @@ pub async fn find_customer_by_phone(
         .bind(phone)
         .fetch_optional(pool)
         .await?;
-    Ok(row)
+    if row.is_some() {
+        return Ok(row);
+    }
+
+    // Older customer records can contain spaces, parentheses, or a missing +.
+    let mut matches = list_customers(pool).await?.into_iter().filter(|customer| {
+        customer.phone.chars().all(|ch| {
+            ch.is_ascii_digit() || ch.is_ascii_whitespace() || "+()-.".contains(ch)
+        }) && crate::whatsapp::inbound::normalize_phone(&customer.phone) == phone
+    });
+    let customer = matches.next();
+    Ok(customer.filter(|_| matches.next().is_none()))
 }
 
 pub async fn find_technician_by_phone(

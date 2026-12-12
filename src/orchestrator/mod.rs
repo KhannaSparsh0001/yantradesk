@@ -51,7 +51,7 @@ pub async fn handle_inbound(
         "UNKNOWN",
         phone,
         "en",
-        "Welcome to YantraDesk. Your phone number is not registered yet. Please reply with your Company Name and Equipment Serial Number so a supervisor can onboard your account.",
+        "YantraDesk could not match this WhatsApp number to a customer. Please ask your supervisor to check that this number, including the country code, is saved on your customer record. Then send your equipment serial number and a short description of the problem.",
         "Onboarding prompt for unregistered phone number",
     )
     .await?;
