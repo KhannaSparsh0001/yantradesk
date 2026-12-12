@@ -149,17 +149,28 @@ pub async fn process_customer_message(
             )
             .await;
 
+            let received_photo = event.media_type.as_deref() == Some("image") && event.media_path.is_some();
+            let clarification_message = if received_photo {
+                let next_step = if assets.is_empty() {
+                    "A supervisor can now review the photo and add the equipment to your account."
+                } else {
+                    "We could not match the equipment from the photo. Please type the serial number so we can identify it."
+                };
+                format!("We received your equipment photo and saved it to ticket {}. {next_step} If you haven't already, please tell us what went wrong.", ticket.id)
+            } else {
+                format!(
+                    "Your request is saved as ticket {}. Please send a clear photo of the equipment label showing the serial number and a short note about what went wrong. If you cannot send a photo, type the serial number and equipment model. A supervisor can review your details in the dashboard.{}",
+                    ticket.id,
+                    if assets.is_empty() { " The supervisor will also need to add the equipment to your account." } else { "" }
+                )
+            };
             let reply = comms::dispatch_guarded_reply(
                 state,
                 Some(&ticket.id),
                 "CUSTOMER",
                 &customer.phone,
                 language,
-                &format!(
-                    "Your request is saved as ticket {}. Please send a clear photo of the equipment label showing the serial number and a short note about what went wrong. If you cannot send a photo, type the serial number and equipment model. A supervisor can review your details in the dashboard.{}",
-                    ticket.id,
-                    if assets.is_empty() { " The supervisor will also need to add the equipment to your account." } else { "" }
-                ),
+                &clarification_message,
                 "Clarification request; no financial commitment",
             )
             .await?;

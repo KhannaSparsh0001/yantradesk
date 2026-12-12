@@ -110,6 +110,9 @@ pub async fn handle_bridge_inbound(
     }
 
     let (media_path, media_sha256) = if let Some((fname, bytes)) = file_bytes {
+        if media_type.as_deref() == Some("document") && image_content_type(&bytes).is_some() {
+            media_type = Some("image".into());
+        }
         let (path, sha) = save_media_bytes(&state.config.media_storage_dir, &wamid, &fname, &bytes).await?;
         (Some(path), Some(sha))
     } else {
@@ -306,6 +309,18 @@ pub fn verify_hmac_sha256(secret: &str, body: &[u8], header_sig: &str) -> Result
     mac.update(body);
     mac.verify_slice(&sig_bytes)
         .map_err(|_| AppError::Unauthorized("HMAC signature mismatch".into()))
+}
+
+pub fn image_content_type(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        Some("image/webp")
+    } else {
+        None
+    }
 }
 
 pub fn normalize_phone(raw: &str) -> String {

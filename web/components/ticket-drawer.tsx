@@ -143,7 +143,8 @@ export function TicketDrawer({
                     <p className="leading-relaxed">
                       {m.translated_text || m.raw_text || "[Media Attachment]"}
                     </p>
-                    {token && m.direction === "INBOUND" && m.media_type === "image" && m.media_path && (
+                    {token && m.direction === "INBOUND" && m.media_path &&
+                      (m.media_type === "image" || (m.media_type === "document" && /\.(jpe?g|png|webp)$/i.test(m.media_path))) && (
                       <Button size="sm" variant="secondary" onClick={async () => {
                         try {
                           const photo = await api.fetchTicketMessagePhoto(token, ticket.id, m.id);

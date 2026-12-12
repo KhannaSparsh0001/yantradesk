@@ -67,7 +67,7 @@ pub async fn get_message_photo(
 ) -> Result<impl IntoResponse, AppError> {
     let path: Option<String> = sqlx::query_scalar(
         "SELECT media_path FROM whatsapp_messages
-         WHERE ticket_id = ? AND id = ? AND direction = 'INBOUND' AND media_type = 'image'",
+         WHERE ticket_id = ? AND id = ? AND direction = 'INBOUND' AND media_type IN ('image', 'document')",
     )
     .bind(ticket_id)
     .bind(message_id)
@@ -81,15 +81,8 @@ pub async fn get_message_photo(
         return Err(missing());
     }
     let bytes = tokio::fs::read(file).await.map_err(|_| missing())?;
-    let content_type = if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
-        "image/jpeg"
-    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        "image/png"
-    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
-        "image/webp"
-    } else {
-        return Err(AppError::BadRequest("Unsupported equipment photo format".into()));
-    };
+    let content_type = crate::whatsapp::inbound::image_content_type(&bytes)
+        .ok_or_else(|| AppError::BadRequest("Unsupported equipment photo format".into()))?;
     Ok(([(header::CONTENT_TYPE, content_type), (header::CACHE_CONTROL, "private, no-store")], bytes))
 }
 
