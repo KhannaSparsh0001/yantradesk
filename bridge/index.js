@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import http from "node:http";
+import { randomBytes } from "node:crypto";
 import makeWASocket, {
   Browsers,
   DisconnectReason,
@@ -15,6 +16,8 @@ const RUST_INBOUND_URL =
   process.env.RUST_INBOUND_URL || "http://127.0.0.1:8080/whatsapp/inbound";
 const BRIDGE_PORT = Number(process.env.BRIDGE_PORT || 3001);
 const BRIDGE_SECRET = process.env.WHATSAPP_BRIDGE_SECRET || "";
+const SELF_CHAT_TEST_ENABLED = process.env.SELF_CHAT_TEST_ENABLED === "true";
+const BRIDGE_MESSAGE_PREFIX = "594454";
 
 let sock = null;
 let bridgeConnected = false;
@@ -135,12 +138,21 @@ async function startBridge() {
 
     for (const msg of messages) {
       try {
-        if (!msg.message || msg.key.fromMe) continue;
+        if (!msg.message) continue;
         const jid = msg.key.remoteJid || "";
         if (!jid || jid.endsWith("@g.us") || jid === "status@broadcast") continue;
 
         let senderPhone = "";
-        if (msg.key.remoteJidAlt && msg.key.remoteJidAlt.endsWith("@s.whatsapp.net")) {
+        if (msg.key.fromMe) {
+          const ownDigits = sock.user?.id?.split(/[:@]/)[0];
+          const ownLid = sock.user?.lid?.split(/[:@]/)[0];
+          const selfJids = [`${ownDigits}@s.whatsapp.net`];
+          if (ownLid) selfJids.push(`${ownLid}@lid`);
+          const inSelfChat = selfJids.includes(jid) || selfJids.includes(msg.key.remoteJidAlt);
+          if (!SELF_CHAT_TEST_ENABLED || !ownDigits || !inSelfChat ||
+              msg.key.id?.startsWith(BRIDGE_MESSAGE_PREFIX)) continue;
+          senderPhone = `+${ownDigits}`;
+        } else if (msg.key.remoteJidAlt && msg.key.remoteJidAlt.endsWith("@s.whatsapp.net")) {
           senderPhone = `+${msg.key.remoteJidAlt.split("@")[0].replace(/\D/g, "")}`;
           if (jid.endsWith("@lid")) lidToPhone.set(jid, senderPhone);
         } else if (jid.endsWith("@lid") && lidToPhone.has(jid)) {
@@ -282,7 +294,8 @@ function startSendServer() {
       let sentJid = null;
       for (const jid of candidates) {
         try {
-          await sock.sendMessage(jid, { text: String(text) });
+          const messageId = BRIDGE_MESSAGE_PREFIX + randomBytes(9).toString("hex").toUpperCase();
+          await sock.sendMessage(jid, { text: String(text) }, { messageId });
           sentJid = jid;
           phoneToJid.set(`+${digits}`, jid);
           console.log(`Sent WhatsApp reply to ${jid} (phone=+${digits})`);
