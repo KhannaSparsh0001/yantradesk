@@ -152,13 +152,21 @@ async function startBridge() {
           if (!SELF_CHAT_TEST_ENABLED || !ownDigits || !inSelfChat ||
               msg.key.id?.startsWith(BRIDGE_MESSAGE_PREFIX)) continue;
           senderPhone = `+${ownDigits}`;
-        } else if (msg.key.remoteJidAlt && msg.key.remoteJidAlt.endsWith("@s.whatsapp.net")) {
-          senderPhone = `+${msg.key.remoteJidAlt.split("@")[0].replace(/\D/g, "")}`;
-          if (jid.endsWith("@lid")) lidToPhone.set(jid, senderPhone);
-        } else if (jid.endsWith("@lid") && lidToPhone.has(jid)) {
-          senderPhone = lidToPhone.get(jid);
         } else {
-          senderPhone = `+${jid.split("@")[0].replace(/\D/g, "")}`;
+          // Some Baileys versions expose the phone in senderPn instead of remoteJidAlt.
+          const phoneMatch = [jid, msg.key.remoteJidAlt, msg.key.senderPn]
+            .map((address) => address?.match(/^(\d+)(?::\d+)?@s\.whatsapp\.net$/))
+            .find(Boolean);
+          if (phoneMatch) {
+            senderPhone = `+${phoneMatch[1]}`;
+            if (jid.endsWith("@lid")) lidToPhone.set(jid, senderPhone);
+          } else {
+            senderPhone = lidToPhone.get(jid);
+            if (!senderPhone) {
+              console.warn("Skipping inbound message because WhatsApp did not provide a resolvable sender phone number.");
+              continue;
+            }
+          }
         }
         phoneToJid.set(senderPhone, jid);
         const wamid = msg.key.id || `baileys-${Date.now()}`;
