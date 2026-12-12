@@ -854,6 +854,19 @@ pub async fn wamid_exists(pool: &SqlitePool, wamid: &str) -> Result<bool, AppErr
     Ok(count > 0)
 }
 
+pub async fn attach_inbound_message_to_ticket(
+    pool: &SqlitePool,
+    wamid: &str,
+    ticket_id: &str,
+) -> Result<(), AppError> {
+    sqlx::query("UPDATE whatsapp_messages SET ticket_id = ? WHERE wamid = ? AND direction = 'INBOUND' AND ticket_id IS NULL")
+        .bind(ticket_id)
+        .bind(wamid)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 pub async fn insert_whatsapp_message(
     pool: &SqlitePool,
     wamid: &str,

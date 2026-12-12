@@ -25,6 +25,7 @@ struct ExtractedIntake {
     symptom: Option<String>,
     part_hint: Option<String>,
     ocr_confidence: Option<f64>,
+    language: Option<String>,
 }
 
 pub async fn process_customer_message(
@@ -107,6 +108,9 @@ pub async fn process_customer_message(
     }
 
     let extracted = extract_intake_fields(state, &combined_text).await;
+    let language = customer_reply_language(
+        &combined_text, extracted.language.as_deref(), &customer.preferred_language,
+    );
     let assets = repo::list_assets_by_customer(&state.db, &customer.id).await?;
 
     // STAGE 2: Asset Resolution & No-Guessing Gate
@@ -127,6 +131,7 @@ pub async fn process_customer_message(
                 None,
             )
             .await?;
+            repo::attach_inbound_message_to_ticket(&state.db, &in_wamid, &ticket.id).await?;
 
             let _ = repo::append_audit_log(
                 &state.db,
@@ -149,10 +154,11 @@ pub async fn process_customer_message(
                 Some(&ticket.id),
                 "CUSTOMER",
                 &customer.phone,
-                &customer.preferred_language,
+                language,
                 &format!(
-                    "We received your request ({}), but {clarification_reason}. Please reply with a clear photo of the equipment serial plate or exact asset ID.",
-                    ticket.id
+                    "Your request is saved as ticket {}. Please send a clear photo of the equipment label showing the serial number and a short note about what went wrong. If you cannot send a photo, type the serial number and equipment model. A supervisor can review your details in the dashboard.{}",
+                    ticket.id,
+                    if assets.is_empty() { " The supervisor will also need to add the equipment to your account." } else { "" }
                 ),
                 "Clarification request; no financial commitment",
             )
@@ -277,6 +283,7 @@ pub async fn process_customer_message(
         chosen_tech.map(|t| t.id.as_str()),
     )
     .await?;
+    repo::attach_inbound_message_to_ticket(&state.db, &in_wamid, &ticket.id).await?;
 
     let _ = repo::append_audit_log(
         &state.db,
@@ -313,7 +320,7 @@ pub async fn process_customer_message(
             Some(&ticket.id),
             "CUSTOMER",
             &customer.phone,
-            &customer.preferred_language,
+            language,
             &format!(
                 "Ticket {} created for {} ({}). Estimated customer share is ₹{:.0} ({}). Our operations supervisor is reviewing and will send your approval quote shortly.",
                 ticket.id,
@@ -332,7 +339,7 @@ pub async fn process_customer_message(
             Some(&ticket.id),
             "CUSTOMER",
             &customer.phone,
-            &customer.preferred_language,
+            language,
             &format!(
                 "Ticket {} confirmed for {} ({}). Technician {} has been dispatched.",
                 ticket.id,
@@ -441,7 +448,8 @@ async fn reply_with_ticket_status(
     };
 
     let reply = comms::dispatch_guarded_reply(
-        state, ticket_id, "CUSTOMER", &customer.phone, &customer.preferred_language, &message,
+        state, ticket_id, "CUSTOMER", &customer.phone,
+        customer_reply_language(text, None, &customer.preferred_language), &message,
         "Customer ticket status update; do not invent a time or make a commitment",
     )
     .await?;
@@ -492,9 +500,32 @@ fn resolve_customer_asset<'a>(
     ))
 }
 
+fn customer_reply_language<'a>(text: &str, detected: Option<&str>, preferred: &'a str) -> &'a str {
+    match detected {
+        Some("en") => return "en",
+        Some("hi") => return "hi",
+        Some("mr") => return "mr",
+        Some("ta") => return "ta",
+        _ => {}
+    }
+    if text.chars().any(|ch| ('\u{0b80}'..='\u{0bff}').contains(&ch)) {
+        return "ta";
+    }
+    let lower = text.to_ascii_lowercase();
+    if text.chars().any(|ch| ('\u{0900}'..='\u{097f}').contains(&ch)) {
+        return if preferred == "mr" { "mr" } else { "hi" };
+    }
+    if lower.split(|ch: char| !ch.is_ascii_alphabetic()).any(|word| {
+        matches!(word, "namaste" | "kab" | "hoga" | "nahi" | "hai" | "gaya" | "gayi" | "bhejo" | "theek")
+    }) {
+        return "hi";
+    }
+    if text.chars().any(|ch| ch.is_ascii_alphabetic()) { "en" } else { preferred }
+}
+
 async fn extract_intake_fields(state: &AppState, text: &str) -> ExtractedIntake {
     if state.llm.has_api_key().await {
-        let sys = "Extract JSON from customer equipment breakdown message: {\"serial_no\": string|null, \"symptom\": string, \"part_hint\": string|null, \"ocr_confidence\": number|null}. Return ONLY valid JSON.";
+        let sys = "Extract JSON from customer equipment breakdown message: {\"serial_no\": string|null, \"symptom\": string, \"part_hint\": string|null, \"ocr_confidence\": number|null, \"language\": \"en\"|\"hi\"|\"mr\"|\"ta\"|null}. Use the language of the customer's own message (hi for Hinglish). Ignore the language of generated image and document descriptions. Return ONLY valid JSON.";
         if let Ok(raw) = state.llm.complete(sys, text, true).await {
             if let Ok(parsed) = serde_json::from_str::<ExtractedIntake>(&raw) {
                 return parsed;
@@ -514,6 +545,7 @@ async fn extract_intake_fields(state: &AppState, text: &str) -> ExtractedIntake 
         symptom: Some(text.to_string()),
         part_hint: Some(text.to_string()),
         ocr_confidence: None,
+        language: None,
     }
 }
 

@@ -2339,6 +2339,7 @@ export default function YantraDeskConsole() {
       {/* Slide-Over Ticket Inspector */}
       <TicketDrawer
         detail={selectedTicket}
+        token={token}
         onClose={() => setSelectedTicket(null)}
         onApprove={handleApprove}
       />

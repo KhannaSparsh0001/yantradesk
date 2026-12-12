@@ -69,6 +69,7 @@ export interface WhatsAppMessage {
   sender_phone: string;
   direction: string;
   media_type: string | null;
+  media_path: string | null;
   raw_text: string | null;
   translated_text: string | null;
   guard_status: string | null;
@@ -278,6 +279,13 @@ export const api = {
     }
     const blob = await res.blob();
     return URL.createObjectURL(blob);
+  },
+  fetchTicketMessagePhoto: async (token: string, ticketId: string, messageId: string) => {
+    const response = await fetch(`${API_BASE}/tickets/${ticketId}/messages/${messageId}/photo`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) throw new Error("Could not load this equipment photo.");
+    return response.blob();
   },
   resolveQcDispute: (
     token: string,

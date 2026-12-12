@@ -1,19 +1,22 @@
 "use client";
 
 import React from "react";
+import { toast } from "sonner";
 import { CheckCircle2, ShieldAlert, ShieldCheck, XCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CostSplitPills, ConfidenceBar, StatusBadge } from "@/components/badges";
-import { TicketDetail } from "@/lib/api";
+import { api, TicketDetail } from "@/lib/api";
 
 export function TicketDrawer({
   detail,
+  token,
   onClose,
   onApprove,
 }: {
   detail: TicketDetail | null;
+  token: string | null;
   onClose: () => void;
   onApprove: (ticketId: string, approved: boolean) => void;
 }) {
@@ -140,6 +143,21 @@ export function TicketDrawer({
                     <p className="leading-relaxed">
                       {m.translated_text || m.raw_text || "[Media Attachment]"}
                     </p>
+                    {token && m.direction === "INBOUND" && m.media_type === "image" && m.media_path && (
+                      <Button size="sm" variant="secondary" onClick={async () => {
+                        try {
+                          const photo = await api.fetchTicketMessagePhoto(token, ticket.id, m.id);
+                          const url = URL.createObjectURL(photo);
+                          const link = document.createElement("a");
+                          link.href = url;
+                          link.download = `equipment-photo.${photo.type.split("/")[1] || "jpg"}`;
+                          link.click();
+                          setTimeout(() => URL.revokeObjectURL(url), 1000);
+                        } catch (error) {
+                          toast.error(error instanceof Error ? error.message : "Could not load this equipment photo.");
+                        }
+                      }}>Download equipment photo</Button>
+                    )}
                   </div>
                 </div>
               );

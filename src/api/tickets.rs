@@ -1,5 +1,7 @@
 use axum::{
     extract::{Path, State},
+    http::header,
+    response::IntoResponse,
     Json,
 };
 use serde::{Deserialize, Serialize};
@@ -56,6 +58,39 @@ pub async fn get_ticket_detail(
         messages,
         audit_logs,
     }))
+}
+
+pub async fn get_message_photo(
+    _sup: AuthSupervisor,
+    State(state): State<AppState>,
+    Path((ticket_id, message_id)): Path<(String, String)>,
+) -> Result<impl IntoResponse, AppError> {
+    let path: Option<String> = sqlx::query_scalar(
+        "SELECT media_path FROM whatsapp_messages
+         WHERE ticket_id = ? AND id = ? AND direction = 'INBOUND' AND media_type = 'image'",
+    )
+    .bind(ticket_id)
+    .bind(message_id)
+    .fetch_optional(&state.db)
+    .await?
+    .flatten();
+    let missing = || AppError::NotFound("Equipment photo not found".into());
+    let root = tokio::fs::canonicalize(&state.config.media_storage_dir).await.map_err(|_| missing())?;
+    let file = tokio::fs::canonicalize(path.ok_or_else(missing)?).await.map_err(|_| missing())?;
+    if !file.starts_with(root) {
+        return Err(missing());
+    }
+    let bytes = tokio::fs::read(file).await.map_err(|_| missing())?;
+    let content_type = if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        "image/jpeg"
+    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "image/png"
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        "image/webp"
+    } else {
+        return Err(AppError::BadRequest("Unsupported equipment photo format".into()));
+    };
+    Ok(([(header::CONTENT_TYPE, content_type), (header::CACHE_CONTROL, "private, no-store")], bytes))
 }
 
 pub async fn approve_ticket(
