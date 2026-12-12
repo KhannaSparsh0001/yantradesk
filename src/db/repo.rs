@@ -562,6 +562,45 @@ pub async fn create_service_ticket(
 ) -> Result<ServiceTicket, AppError> {
     let id = format!("tkt-{}", &Uuid::new_v4().to_string()[..8]);
     let now = Utc::now().to_rfc3339();
+    let mut transaction = pool.begin().await?;
+
+    // Take the SQLite write lock before deciding whether to insert a ticket.
+    let pending = sqlx::query_as::<_, ServiceTicket>(
+        "UPDATE service_tickets
+         SET asset_id = ?, status = ?, severity = ?, warranty_decision = ?,
+             fault_summary = CASE WHEN ? IS NULL THEN COALESCE(fault_summary, ?)
+                                  WHEN NULLIF(fault_summary, '') IS NULL THEN ?
+                                  WHEN NULLIF(?, '') IS NULL THEN fault_summary
+                                  ELSE fault_summary || char(10) || ? END,
+             approved_parts_json = ?, cost_split_json = ?, assigned_tech_id = ?, updated_at = ?
+         WHERE id = (
+             SELECT id FROM service_tickets
+             WHERE customer_id = ? AND status = 'NEEDS_CLARIFICATION' AND asset_id IS NULL
+             ORDER BY created_at DESC, id DESC LIMIT 1
+         )
+         RETURNING *",
+    )
+    .bind(asset_id)
+    .bind(status)
+    .bind(severity)
+    .bind(warranty_decision)
+    .bind(asset_id)
+    .bind(fault_summary)
+    .bind(fault_summary)
+    .bind(fault_summary)
+    .bind(fault_summary)
+    .bind(approved_parts_json)
+    .bind(cost_split_json)
+    .bind(assigned_tech_id)
+    .bind(&now)
+    .bind(customer_id)
+    .fetch_optional(&mut *transaction)
+    .await?;
+
+    if let Some(ticket) = pending {
+        transaction.commit().await?;
+        return Ok(ticket);
+    }
 
     sqlx::query(
         r#"
@@ -585,9 +624,10 @@ pub async fn create_service_ticket(
     .bind(assigned_tech_id)
     .bind(&now)
     .bind(&now)
-    .execute(pool)
+    .execute(&mut *transaction)
     .await?;
 
+    transaction.commit().await?;
     get_ticket_by_id(pool, &id)
         .await?
         .ok_or_else(|| AppError::Internal("Created ticket missing".into()))
@@ -1456,6 +1496,28 @@ pub async fn resolve_qc_dispute(
 mod tests {
     use super::*;
     use crate::db::{init_pool, seed::seed_if_empty};
+
+    #[tokio::test]
+    async fn reuses_customer_clarification_ticket_until_equipment_is_identified() {
+        let pool = init_pool("sqlite::memory:").await.unwrap();
+        seed_if_empty(&pool).await.unwrap();
+        let first = create_service_ticket(
+            &pool, "cust-001", None, "NEEDS_CLARIFICATION", "P2", None,
+            Some("Relay failed"), "[]", "{}", None,
+        ).await.unwrap();
+        let follow_up = create_service_ticket(
+            &pool, "cust-001", None, "NEEDS_CLARIFICATION", "P2", None,
+            Some("Still waiting"), "[]", "{}", None,
+        ).await.unwrap();
+        let resolved = create_service_ticket(
+            &pool, "cust-001", Some("ast-001"), "DISPATCHED", "P2", Some("COVERED"),
+            Some("CH-9082"), "[]", "{}", Some("tech-001"),
+        ).await.unwrap();
+        assert_eq!(first.id, follow_up.id);
+        assert_eq!(first.id, resolved.id);
+        assert_eq!(resolved.status, "DISPATCHED");
+        assert_eq!(resolved.fault_summary.as_deref(), Some("Relay failed\nCH-9082"));
+    }
 
     #[tokio::test]
     async fn test_resolve_qc_dispute_closes_ticket() {
