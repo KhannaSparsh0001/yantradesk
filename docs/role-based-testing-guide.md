@@ -1,284 +1,335 @@
-# YantraDesk — Role-Based Testing Guide
+# YantraDesk — Real-World Role-Based Testing Guide
 
-**3-person team testing by user role:** Supervisor, Customer, and Technician/Vendor workflows. Each person simulates a real user journey through the system.
-
----
-
-## Pre-Requisites (Everyone Does This Once)
-
-1. Clone/pull the latest code.
-2. Copy `.env.example` → `.env` and fill in `SIE_API_KEY` and `LLM_API_KEY` (Gemini).
-3. Each person runs on their own machine with their own `yantradesk.db` — **do not share a DB file**.
-
-**Shared credentials:**
-- Admin Console: `admin@yantradesk.in` / `admin123`
-- Backend: `http://127.0.0.1:8080`
-- Admin Console UI: `http://localhost:3000`
+**3-person team, real WhatsApp, zero scripts.** Each person acts as a real user: Supervisor managing ops, Customer reporting breakdowns, and Technician/Vendor completing work.
 
 ---
 
-## Start All 3 Services (Each Person, Each Machine)
+## Setup (Do This Together, 10 Minutes)
 
-Open **3 terminals** and run one command per terminal:
+### 1. One Machine Runs Everything
+Pick one person's laptop to be the "server". Only they need to run the backend.
 
-| Terminal | Command | What It Does |
-|----------|---------|--------------|
-| **1** | `cargo run` | Rust backend on port `8080`, seeds fresh SQLite DB |
-| **2** | `cd web && npm install && npm run dev` | Next.js Admin Console on port `3000` |
-| **3** *(optional)* | `cd bridge && npm install && npm start` | Baileys WhatsApp bridge; scan QR via **Linked Devices** |
-
-Verify backend is up:
+**Server person does:**
 ```powershell
-Invoke-RestMethod -Uri "http://127.0.0.1:8080/health" | ConvertTo-Json
+# Terminal 1 - Backend
+cargo run
+
+# Terminal 2 - Admin Console
+cd web
+npm run dev
+
+# Terminal 3 - WhatsApp Bridge
+cd bridge
+npm start
+# Scan the QR code with WhatsApp → Linked Devices
 ```
 
+**Everyone else:** Get the server person's local IP address and open their Admin Console in your browser:
+- If on same WiFi: `http://192.168.X.X:3000` (ask server person for their IP)
+- Login: `admin@yantradesk.in` / `admin123`
+
+### 2. Configure WhatsApp for Real Numbers
+Server person:
+- Admin Console → **Settings & AI** → **WhatsApp & Security**
+- Bridge Status should show **CONNECTED** (green)
+- Select **Prod / Fail-Safe Open** (allows any real WhatsApp number)
+- Click **Apply Outbound Policy Live**
+
+### 3. Assign Real Roles & Phone Numbers
+
+**All three people:** Decide who plays which role and share your WhatsApp numbers.
+
+| Role | Who | WhatsApp Number |
+|------|-----|----------------|
+| **Person A — Supervisor** | _________ | (doesn't need WhatsApp, uses Admin Console only) |
+| **Person B — Customer** | _________ | +91__________ |
+| **Person C — Technician** | _________ | +91__________ |
+
+**Person A (Supervisor) creates the profiles now:**
+
 ---
 
-## Role Assignments
+## Person A — Operations Supervisor (Admin Console Only)
 
-### Person A — Operations Supervisor (Admin Console)
+**You are:** Vikram Deshmukh, managing YantraDesk operations from the web console. You never use WhatsApp — only the Admin Console.
 
-**You are:** Vikram Deshmukh, Operations Supervisor managing YantraDesk from the web console.
-
-**Your workflow (~25 minutes):**
-
-#### 1. Login & Dashboard Overview
-- Open `http://localhost:3000`
-- Sign in: `admin@yantradesk.in` / `admin123`
-- Verify Dashboard shows:
-  - [ ] 4 KPI cards (Total Tickets, HITL Approvals Pending, Vendor Overbilling Blocked, SIE Audit Events)
-  - [ ] Pending Approvals section
-  - [ ] Latest Agent Decisions feed
-  - [ ] Registered B2B Accounts list
-- Test Light/Dark theme toggle (top bar)
-
-#### 2. Create a New B2B Customer
-- Navigate to **Customers & Assets**
-- Click **+ Add Customer**
-- Fill in:
-  - Name: `Test Manufacturing`
-  - Company: `Test Industries Pvt Ltd`
-  - Phone: `+919876543210` (or use `+910000011199` for safe demo)
-  - Language: `Hindi`
+### Step 1: Create the Customer Profile (Person B)
+- **Customers & Assets** → **+ Add Customer**
+  - Name: `[Person B's real name]`
+  - Company: `Test Cold Storage Pvt Ltd`
+  - Phone: `[Person B's WhatsApp number with +91]`
+  - Language: `Hindi` (or their preference)
   - Site Address: `Test MIDC, Pune`
   - Credit Limit: `100000`
-- **Save Profile**
-- Verify new customer appears in the list
-
-#### 3. Add Custom Equipment & Create Digital AMC
-- Find your new customer → **Manage / Assets**
-- Click **+ Add Equipment**
+- Click **Save Profile**
+- Click **Manage / Assets** → **+ Add Equipment**
   - Serial No: `TEST-CH-001`
-  - Model: `TEST-CHILLER-10T`
-  - Equipment Type: Select `Chiller` or add custom type
-- Navigate to **AMC Contracts** → **+ Create Digital AMC (PDF)**
-  - Select your new customer
+  - Model: `VOLTAS-CHILLER-20T`
+  - Equipment Type: `Chiller`
+  - Save
+- **AMC Contracts** → **+ Create Digital AMC (PDF)**
+  - Customer: Select the one you just created
   - Contract No: `AMC-2026-TEST-01`
-  - SLA: `4` hours, Penalty: `3000` ₹/hr
+  - SLA Response Hours: `4`
+  - SLA Penalty: `3000` ₹/hr
   - PM Interval: `90` days
   - Upload: `samples/valid_amc_contract.pdf`
-- **Expected:** Contract card appears with extracted clauses
-- **Test rejection gate:** Try uploading `samples/non_amc_invoice.pdf` → expect error toast
+  - Create
 
-#### 4. Review & Approve a Pending Ticket
-- Run this command to create a test approval case:
-  ```powershell
-  $Base = "http://127.0.0.1:8080"
-  $login = Invoke-RestMethod -Method Post -Uri "$Base/auth/login" -ContentType "application/json" -Body '{"email":"admin@yantradesk.in","password":"admin123"}'
-  $h = @{ Authorization = "Bearer $($login.token)" }
-  
-  # Trigger Case 3 (PM Overdue) from verify script
-  .\scripts\verify_5_cases.ps1
-  ```
-- In Admin Console → **Tickets & Approvals**
-- Find ticket with status `AWAITING_APPROVAL`
-- Click **Inspect** to see:
-  - [ ] WhatsApp message thread
-  - [ ] SIE processing timeline
-  - [ ] `GUARD PASS` badges
-  - [ ] Cost split breakdown (`OEM / AMC / Customer`)
-  - [ ] PM overdue warning
-- Click **Approve** → verify ticket moves to `DISPATCHED`
+**Expected:** Contract card appears with extracted clauses. Tell Person B they're ready.
 
-#### 5. 3-Way QC Dispute Settlement
-- Navigate to **3-Way QC Matrix**
-- Look for ticket with `BILL_DISPUTED` status (from Case 5)
-- Verify the matrix shows:
-  - Approved Qty: `1`
-  - Tech Consumed: `1`
-  - Vendor Billed: `2`
-  - Discrepancy: `₹5,300`
-  - Photo Proof badge: ✓
-- Click **Approve Payout** or **Mark Settled** → confirm ticket closes
+### Step 2: Create the Technician Profile (Person C)
+- **Techs & Parts** → **Field Technicians** → **+ Add Technician**
+  - Name: `[Person C's real name]`
+  - Phone: `[Person C's WhatsApp number with +91]`
+  - Language: `Hindi`
+  - Zone: `Pune`
+  - Skills: Select `Chiller` and `HVAC`
+  - Save
 
-#### 6. Manage Technicians & Vendors
-- **Techs & Parts** → **Field Technicians** tab
-  - [ ] Filter by Zone: Select `Navi Mumbai` → verify `Suresh Patil` appears
-  - [ ] Check **Active Workload** shows current ticket count
-  - [ ] Click **Edit** on a tech → update phone → verify `phone_history` records old number
-- **Spare-Parts Vendors** tab
-  - [ ] Click **+ Add Spare-Parts Vendor**
-  - Name: `Test Spares Co`, Phone: `+919999999999`, Language: `Hindi`
-  - **Save** → verify vendor appears
+**Expected:** Technician appears in the list. Tell Person C they're ready.
 
-#### 7. Settings & AI Configuration
-- Navigate to **Settings & AI**
-- **AI Model & API** tab:
-  - [ ] Change LLM model (e.g., `gemini-2.0-flash-exp`)
-  - [ ] Click **Save AI Settings** → verify no restart needed
-- **WhatsApp & Security** tab:
-  - [ ] Check Baileys Bridge status (should show `CONNECTED` if Terminal 3 is running)
-  - [ ] Test outbound policy: `Prod / Fail-Safe Open` vs `Strict Whitelist Only`
-- **Live Agent Feed**:
-  - [ ] Verify SIE model badges appear (`Qwen/Qwen3.5-4B`, `Qwen3-Reranker-0.6B`, `Qwen3Guard-Gen-4B`)
-  - [ ] Check confidence score bars
-  - [ ] Look for `PASS` / `BLOCK` Guard verdicts
+### Step 3: Create a Spare-Parts Vendor Profile (Person C will also play this role)
+- **Techs & Parts** → **Spare-Parts Vendors** → **+ Add Spare-Parts Vendor**
+  - Vendor Name: `[Person C's name] Spares Co`
+  - Phone: `[Person C's WhatsApp number with +91]` (same as technician)
+  - Language: `Hindi`
+  - Save
+- **Add Rate Card:**
+  - Vendor: Select the one you just created
+  - SKU: `SKU-RLY-440` (from dropdown)
+  - Contracted Rate: `3100`
+  - Lead Time: `4` hours
+  - Save
+
+**Now everyone is registered. Start the workflow!**
 
 ---
 
-### Person B — B2B Customer (WhatsApp Simulation)
+## Person B — B2B Customer (WhatsApp Only)
 
-**You are:** Rajesh Sharma from Sahyadri Cold Storage, reporting equipment breakdowns via WhatsApp.
+**You are:** A cold storage facility manager. Your chiller just broke down. You only have WhatsApp — no access to any console.
 
-**Your workflow (~15 minutes):**
+### Scenario 1: Report a Breakdown (Hindi Voice Note)
 
-#### 1. Quick Automated Customer Journey Test
-Run the 5-case orchestrator suite that simulates your WhatsApp interactions:
-```powershell
-# Ensure WHATSAPP_ALLOWED_NUMBERS is blank in .env
-.\scripts\verify_5_cases.ps1
+**Send a WhatsApp voice note to the bridge number:**
+
+> "Namaste, humari chiller TEST-CH-001 band ho gayi hai. Outdoor ka overload relay jal gaya lagta hai. Urgent hai, jaldi bhejo technician ko."
+
+*(Translation: Our chiller TEST-CH-001 stopped. The outdoor overload relay seems burnt. It's urgent, send a technician quickly.)*
+
+**OR send text if you prefer:**
 ```
-
-**What each case simulates from your perspective:**
-
-| Your Situation | What You Send | What YantraDesk Does | What You Get Back |
-|---------------|---------------|----------------------|-------------------|
-| **Case 1:** Chiller `CH-9082` stops working | Hindi voice note: *"outdoor ka overload relay jal gaya"* | Fuzzy-matches to `SKU-RLY-440`, verifies PM current, dispatches tech Suresh | Hindi WhatsApp reply: Ticket confirmed, tech on the way |
-| **Case 2:** You have 3 DG sets, unclear which failed | Marathi text with vague description | Ambiguity detection: refuses to guess | Marathi reply asking for specific serial number |
-| **Case 3:** Chiller breakdown but PM is 42 days overdue | Breakdown report | PM overdue → warranty void → cost quote | English reply: Waiting for supervisor approval, ₹4,200 quote |
-| **Case 4:** Same chiller capacitor failed 14 days ago | Report capacitor issue again | Checks history → repeat fault callback | Hindi reply: No charge (covered under callback policy) |
-| **Case 5:** New breakdown | Breakdown report | Normal flow → tech fixes → vendor overbills | (Handled transparently, payment blocked) |
-
-#### 2. Verify Your Experience in Admin Console
-Have Person A (Supervisor) show you:
-- **Tickets & Approvals** → Find your tickets by customer name
-- Click **Inspect** on Case 1 ticket:
-  - [ ] See your original WhatsApp message (in Hindi/Marathi)
-  - [ ] See the AI-translated understanding
-  - [ ] See the Guard-verified reply sent back to you
-- **Customers & Assets** → Find your company:
-  - [ ] Verify your phone number is recorded
-  - [ ] See your equipment assets (`CH-9082`, etc.)
-  - [ ] Check PM Watchlist for your overdue maintenance
-
-#### 3. Live WhatsApp Test (Optional)
-If you want to test with your real phone:
-```powershell
-# In .env, set: WHATSAPP_ALLOWED_NUMBERS=+91XXXXXXXXXX (your number)
-# Make sure Terminal 3 (bridge) is running with QR scanned
-.\docs\whatsapp-live-test.ps1 -TriggerTestMessage
+TEST-CH-001 chiller band ho gayi. Overload relay fault hai.
 ```
-- You'll receive a real Hindi WhatsApp message about ticket `tkt-XXXXXXXX`
-- Try replying: `kab theek hoga?` (When will it be fixed?)
-- Check Admin Console **Tickets & Approvals** → **Inspect** to see your message logged
-
----
-
-### Person C — Field Technician & Vendor (WhatsApp Simulation)
-
-**You are:** Suresh Patil (Technician) and Mahalaxmi Industrial Spares (Vendor), completing repairs and submitting invoices.
-
-**Your workflow (~20 minutes):**
-
-#### 1. Understand Your Role via Automated Test
-The Level 6 script simulates your complete workflow:
-```powershell
-.\scripts\verify_level_6_and_7.ps1
-```
-
-**What happens in this test:**
-
-**As Technician (Suresh Patil, +910000022201):**
-1. You receive dispatch via WhatsApp (from Case 1 ticket)
-2. You complete the repair
-3. You send WhatsApp voice note: *"Kaam pura ho gaya"* (Work completed)
-4. **Critical:** You send photo of the **old burnt part** (SIE Vision verifies it)
-5. System logs your work and moves ticket to QC stage
-
-**As Vendor (Mahalaxmi Spares, +910000033301):**
-1. You receive PO for `1x SKU-RLY-440` relay
-2. You deliver part and submit invoice via WhatsApp JSON:
-   ```json
-   {"invoice_no":"INV-2026-CLEAN-01","items":[{"sku":"SKU-RLY-440","qty":1,"unit_rate":3100}]}
-   ```
-3. **3-Way QC Check happens:**
-   - Approved: `1` relay
-   - Tech consumed: `1` relay (verified by photo)
-   - Vendor billed: `1` relay @ contracted rate `₹3,100`
-   - **Result:** ✅ Clean match → Ticket closes, payment approved
-
-#### 2. Test Photo Verification (SIE Vision)
-The script generates a test image with text `BURNT OVERLOAD RELAY (SKU-RLY-440)` and uploads it. This simulates you taking a photo of the damaged part.
 
 **Expected:**
-- SIE Vision (`Qwen/Qwen3.5-4B`) reads the image
-- System records `old_part_photo_path` in the ticket
-- Photo appears in Admin Console **Inspect** drawer with ✓ badge
+- Wait 10-20 seconds (SIE is processing audio/text)
+- You receive a **Hindi WhatsApp reply** saying:
+  - Ticket confirmed (shows ticket ID like `tkt-abc123`)
+  - Technician [Person C's name] has been dispatched
 
-**If timeout occurs:** SIE is still processing. Wait 30 seconds and check Admin Console → ticket should show photo path populated.
-
-#### 3. Test Vendor Fraud Detection (From Case 5)
-The Case 5 test simulates you (as vendor) trying to overbill:
-- Approved: `1` relay
-- Tech consumed: `1` relay
-- **You bill:** `2` relays @ `₹4,200` each (inflated rate, contracted is `₹3,100`)
-
-**Expected:**
-- 3-Way QC catches **quantity mismatch** AND **rate variance**
-- Payment **blocked** (₹5,300 discrepancy)
-- You receive WhatsApp dispute notice (Guard-verified)
-- Ticket status: `BILL_DISPUTED`
-
-#### 4. Verify Your Profile in Admin Console
-Have Person A show you:
-- **Techs & Parts** → **Field Technicians** → Find `Suresh Patil`
-  - [ ] Zone: `Navi Mumbai`
-  - [ ] Skills: `["Chiller","HVAC"]`
-  - [ ] Active Workload: Shows current ticket count
-  - [ ] Edit phone → verify `phone_history` preserves old number
-
-- **Spare-Parts Vendors** → Find `Mahalaxmi Industrial Spares`
-  - [ ] Rate card shows contracted rates per SKU
-  - [ ] Lead time hours displayed
-
-#### 5. Stock & Service History Verification
-After clean QC closure (Level 6 test):
-- **Techs & Parts** → **Spare Parts Catalog** tab
-  - [ ] Find `SKU-RLY-440` → verify stock decreased by `1`
-- **Customers & Assets** → Select `Sahyadri Cold Storage` → View asset `CH-9082`
-  - [ ] Service history shows new `BREAKDOWN` entry with your name
-  - [ ] Parts replaced: `[{"sku":"SKU-RLY-440","qty":1}]`
+**What's happening behind the scenes:**
+- Person A can see this in **Tickets & Approvals** → Click **Inspect** to see your message, the AI translation, and the reply
 
 ---
 
-## Known Issues & Workarounds
+### Scenario 2: Ask for Status Update
+
+After 2 minutes, send:
+```
+Kab theek hoga?
+```
+*(When will it be fixed?)*
+
+**Expected:** You get a reply saying technician assigned, but no confirmed time yet.
+
+---
+
+### Scenario 3: Report with Unclear Serial Number (Ambiguity Test)
+
+Send:
+```
+Ek DG set ka problem hai, start nahi ho raha
+```
+*(One DG set has a problem, not starting)*
+
+**Expected:** 
+- System sees you have only 1 asset (`TEST-CH-001` chiller), not a DG set
+- You get a reply asking for the **exact serial number** because it's unclear which equipment
+
+---
+
+## Person C — Field Technician & Vendor (WhatsApp Only)
+
+**You are:** A field technician AND the spare parts supplier. You receive jobs via WhatsApp and report completion.
+
+### Step 1: Receive Dispatch Notification
+
+**Check your WhatsApp** after Person B reports the breakdown.
+
+**Expected:** You receive a message like:
+> "New Job tkt-abc123: Test Cold Storage Pvt Ltd at Test MIDC, Pune. Asset TEST-CH-001 (VOLTAS-CHILLER-20T). Parts: ["SKU-RLY-440"]. Send voice note + old-part photo upon completion."
+
+---
+
+### Step 2: Complete the Job & Send Photo Proof
+
+**Take a photo** of literally anything and label it mentally as "burnt relay". Or use the sample:
+- Use `samples/burnt_overload_relay_SKU-RLY-440.jpg` 
+- Or take a photo of a pen/paper with text: "BURNT RELAY SKU-RLY-440"
+
+**Send the photo to WhatsApp with caption:**
+```
+Kaam ho gaya. TEST-CH-001 relay replace kar diya.
+```
+*(Work done. Replaced relay on TEST-CH-001)*
+
+**Expected:**
+- Wait 15-30 seconds (SIE Vision is reading your photo)
+- Person A sees in Admin Console: **Tickets & Approvals** → your ticket now shows `QC_PENDING` status
+- Person A can click **Inspect** → see your photo with ✓ badge
+
+---
+
+### Step 3: Submit Vendor Invoice (Clean Case)
+
+Now switch roles — you're the **vendor** submitting the invoice.
+
+**Send this JSON via WhatsApp:**
+```json
+{"invoice_no":"INV-TEST-001","items":[{"sku":"SKU-RLY-440","qty":1,"unit_rate":3100}]}
+```
+
+**Expected:**
+- Ticket moves to `CLOSED`
+- Person A sees in **3-Way QC Matrix**: Clean match (Approved 1, Tech 1, Vendor 1 @ ₹3100)
+- Stock for `SKU-RLY-440` decrements by 1 in **Techs & Parts** → **Spare Parts Catalog**
+
+---
+
+### Step 4: Submit Fraudulent Invoice (Dispute Case)
+
+Start a **new** breakdown cycle (Person B sends another message), then:
+
+**After completing the job, send THIS invoice instead:**
+```json
+{"invoice_no":"INV-TEST-002","items":[{"sku":"SKU-RLY-440","qty":2,"unit_rate":4200}]}
+```
+*(You're billing 2 relays @ inflated rate, but you only used 1 @ contracted ₹3100)*
+
+**Expected:**
+- Ticket moves to `BILL_DISPUTED`
+- Person A sees in **3-Way QC Matrix**: 
+  - Approved: 1
+  - Tech Consumed: 1
+  - Vendor Billed: 2 @ ₹4200
+  - Discrepancy: `₹5,300` blocked
+- You receive a WhatsApp **dispute notice** explaining the mismatch
+
+---
+
+## Person A — Supervisor Advanced Workflows
+
+While Person B and C are doing WhatsApp flows, you monitor and intervene from the Admin Console.
+
+### Workflow 1: Review Ticket in Inspect Drawer
+- **Tickets & Approvals** → Find any ticket → Click **Inspect**
+- **Verify you can see:**
+  - [ ] Person B's original WhatsApp message (voice transcript or text)
+  - [ ] AI understanding of the breakdown
+  - [ ] Fuzzy-matched SKU with confidence score
+  - [ ] Person C's photo with ✓ Photo Proof badge
+  - [ ] `GUARD PASS` badges on all outbound replies
+  - [ ] SIE model timeline showing which AI models ran
+
+---
+
+### Workflow 2: Handle a HITL Approval
+
+**Trigger:** Create a customer with **overdue PM** to force approval flow.
+
+- **Customers & Assets** → Create new customer `Test PM Overdue Ltd`
+- Add equipment `CH-OVERDUE-01`, but set last PM to 120 days ago (manually in DB or ignore for now)
+- When they report breakdown, ticket goes to `AWAITING_APPROVAL`
+- **Tickets & Approvals** → Find it → Click **Approve**
+- Verify ticket moves to `DISPATCHED`
+
+---
+
+### Workflow 3: Settle QC Dispute
+
+After Person C sends fraudulent invoice (Step 4 above):
+- **3-Way QC Matrix** → Find the disputed ticket
+- Review the discrepancy
+- Click **Approve Payout** (if you decide vendor is right) OR **Mark Settled** (if resolved offline)
+- Ticket closes
+
+---
+
+### Workflow 4: Manage Profiles
+
+- **Customers & Assets** → Edit Person B's profile → Change phone number → Save
+  - Verify `phone_history` table records the old number (check in DB or Admin Console if visible)
+- **Techs & Parts** → Filter technicians by **Zone: Pune** → verify Person C appears
+- **Settings & AI** → Change LLM model → Save → verify no restart needed
+
+---
+
+## Success Checklist (All 3 Roles Working Together)
+
+- [ ] **Person B** sends Hindi voice note → receives Hindi Guard-verified reply with ticket ID
+- [ ] **Person B** asks status → receives appropriate update without hallucinated times
+- [ ] **Person C** receives dispatch in WhatsApp with job details
+- [ ] **Person C** sends photo → SIE Vision verifies it, ticket moves to `QC_PENDING`
+- [ ] **Person C** sends clean invoice → ticket closes, stock decrements
+- [ ] **Person C** sends fraudulent invoice → 3-way QC blocks payment, dispute notice sent
+- [ ] **Person A** can inspect any ticket and see full WhatsApp thread + SIE timeline
+- [ ] **Person A** can approve HITL tickets
+- [ ] **Person A** can settle QC disputes
+- [ ] All outbound messages show `GUARD PASS` badge (no harmful content sent)
+
+---
+
+## Troubleshooting
 
 | Issue | Fix |
 |-------|-----|
-| `BAAI/bge-m3` returns 0 dims | SIE cold-start. Wait 60 s, retry. |
-| Level 6 `old_part_photo_path` timeout | SIE Vision still processing. Wait 30 s, re-run script. |
-| `verify_5_cases.ps1` Case 5 returns `MISSING_PROOF` | Run on a **clean DB** (stop `cargo run`, delete `yantradesk.db*`, restart). |
-| Baileys bridge `401` / QR not refreshing | `bridge/index.js` auto-deletes `auth_info/` on `401` and prints a new QR. Just wait ~5 s. |
+| Person B/C not receiving WhatsApp replies | Check **Settings & AI → WhatsApp & Security**: Bridge must be CONNECTED, outbound policy must be **Prod / Fail-Safe Open** |
+| "Your phone number is not registered" | Person A forgot to create Customer/Technician profile. Create it now with exact WhatsApp number. |
+| Photo not verified / `old_part_photo_path` null | SIE Vision slow. Wait 30 seconds, check **Inspect** drawer again. |
+| Ticket stuck in `NEEDS_CLARIFICATION` | Serial number unclear. Person B needs to send clearer message with exact `TEST-CH-001`. |
+| Invoice not creating QC dispute | Make sure you used `qty:2` and `unit_rate:4200` (both mismatches needed for big discrepancy). |
 
 ---
 
-## Success Criteria (All 3 Roles Verified)
+## Advanced Scenarios (If You Have Time)
 
-- [ ] **Supervisor** can create customers, AMCs, approve tickets, settle QC disputes, manage techs/vendors
-- [ ] **Customer** workflow simulates WhatsApp intake → fuzzy matching → ambiguity gate → warranty checks → Guard replies
-- [ ] **Technician/Vendor** workflow simulates dispatch → photo proof → clean/disputed invoices → 3-way QC → closure
+### Scenario: Repeat Fault (No Charge)
+1. Person B reports `TEST-CH-001` breakdown → Person C fixes it → closes
+2. Wait 2 minutes
+3. Person B reports **same equipment, same part** (`SKU-RLY-440` again)
+4. Expected: System detects repeat within 30 days → `warranty_decision: REPEAT_FAULT_CALLBACK` → `customer_share: ₹0`
 
-**Final check:** Run master test suite for `PASS`/`FAIL` summary:
-```powershell
-.\scripts\run_all_tests.ps1 -SkipCargoTest
-```
+### Scenario: PM Overdue (Void Warranty)
+1. Person A creates new customer with equipment that hasn't had PM in 120 days
+2. Person B (as that customer) reports breakdown
+3. Expected: Ticket goes `AWAITING_APPROVAL` with reason "PM overdue by X days" → warranty voided → customer pays full cost
+
+### Scenario: Multi-Asset Ambiguity
+1. Person A adds 3 DG sets to one customer (`DG-101`, `DG-102`, `DG-103`)
+2. Person B reports "DG set not starting" (no serial number)
+3. Expected: System refuses to guess → `NEEDS_CLARIFICATION` → asks for exact serial
+
+---
+
+## Why This Beats Automated Scripts
+
+✅ You actually **experience** the user journey  
+✅ You catch **real UX issues** (message delays, confusing wording, missing info)  
+✅ You verify **WhatsApp integration** works end-to-end with real phones  
+✅ You see how **Guard safety checks** protect against bad AI replies  
+✅ You understand **3-way QC reconciliation** by manually triggering fraud  
+✅ You learn the **Admin Console** by actually using it, not reading test output
+
+**When judges/evaluators ask "does it work?", you can demo it live in 5 minutes.**
